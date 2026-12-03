@@ -1,0 +1,18 @@
+{
+  "gse_granville_sharp": 1.203,
+  "gse_hebrew_inf_abs": 1.118,
+  "hover_inspect_greek": 0.052,
+  "hover_inspect_hebrew": 0.042,
+  "hover_inspect_lxx": 0.185,
+  "related_verses_tfidf": 0.263,
+  "search_english_phrase": 1.887,
+  "search_english_proximity": 0.056,
+  "search_english_wildcard": 1.582,
+  "search_greek_and": 0.021,
+  "search_greek_morph_fullscan": 0.469,
+  "search_greek_morph_lemma": 0.009,
+  "search_hebrew_morph_fullscan": 1.022,
+  "search_lxx_morph_fullscan": 1.946,
+  "verse_hub_full_hydration": 0.035,
+  "wlm_romans_extract": 0.327
+}

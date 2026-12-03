@@ -1,0 +1,13 @@
+{
+  "name": "scriptureworks-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:web": "VITE_BASE_PATH=/app/ npm --prefix ../web run build",
+    "build:site": "node scripts/build.mjs",
+    "build": "npm run build:web && npm run build:site",
+    "dev": "npx wrangler dev",
+    "deploy": "npm run build && npx wrangler deploy"
+  }
+}

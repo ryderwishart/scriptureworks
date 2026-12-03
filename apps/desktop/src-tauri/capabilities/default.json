@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for ScriptureWorks main workbench window (bundled + OTA swapp:// protocol)",
+  "windows": ["main", "popout-*"],
+  "local": true,
+  "remote": {
+    "urls": ["swapp://localhost/*", "http://swapp.localhost/*", "https://swapp.localhost/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "updater:default"
+  ]
+}

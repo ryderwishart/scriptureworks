@@ -1,0 +1,325 @@
+[
+  {
+    "file": "n1904.spack",
+    "manifest": {
+      "attribution": "Clear Bible MACULA Greek (Nestle 1904 + BSB Glosses + UBS MARBLE Domains)",
+      "code": "N1904",
+      "has_morphology": true,
+      "id": "macula-greek-n1904",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "grc",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/Clear-Bible/macula-greek",
+      "title": "Nestle 1904 Greek NT (MACULA)"
+    },
+    "size": 2302702,
+    "tier": "core"
+  },
+  {
+    "file": "wlc.spack",
+    "manifest": {
+      "attribution": "Clear Bible MACULA Hebrew (WLC + OSHB Morphology + Groves Syntax + UBS SDBH)",
+      "code": "WLC",
+      "has_morphology": true,
+      "id": "macula-hebrew-wlc",
+      "is_rtl": true,
+      "kind": "BibleText",
+      "language": "heb",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/Clear-Bible/macula-hebrew",
+      "title": "Westminster Leningrad Codex (MACULA Hebrew OT)"
+    },
+    "size": 7555066,
+    "tier": "core"
+  },
+  {
+    "file": "lxx.spack",
+    "manifest": {
+      "attribution": "Rahlfs 1935 LXX + UPenn CATSS Morphology (via eliranwong/LXX-Rahlfs-1935, Non-Commercial)",
+      "code": "LXX",
+      "has_morphology": true,
+      "id": "rahlfs-lxx-1935",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "grc",
+      "license": "CC BY-NC-SA 4.0",
+      "source_url": "https://github.com/eliranwong/LXX-Rahlfs-1935",
+      "title": "Rahlfs Septuagint (Greek OT + CATSS Morphology)"
+    },
+    "size": 4586756,
+    "tier": "background"
+  },
+  {
+    "file": "srgnt.spack",
+    "manifest": {
+      "attribution": "Alan Bunning / Center for New Testament Restoration (greekcntr.org)",
+      "code": "SRGNT",
+      "has_morphology": true,
+      "id": "cntr-srgnt",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "grc",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/Center-for-New-Testament-Restoration/SR",
+      "title": "Statistical Restoration Greek NT (CNTR)"
+    },
+    "size": 1741632,
+    "tier": "background"
+  },
+  {
+    "file": "bsb.spack",
+    "manifest": {
+      "attribution": "Berean Standard Bible (berean.bible)",
+      "code": "BSB",
+      "has_morphology": false,
+      "id": "helloao-bsb",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "eng",
+      "license": "Public Domain (CC0)",
+      "source_url": "https://bible.helloao.org/api/BSB/complete.simple.json",
+      "title": "Berean Standard Bible"
+    },
+    "size": 1929642,
+    "tier": "core"
+  },
+  {
+    "file": "web.spack",
+    "manifest": {
+      "attribution": "World English Bible via eBible.org / HelloAO",
+      "code": "WEB",
+      "has_morphology": false,
+      "id": "helloao-web",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "eng",
+      "license": "Public Domain",
+      "source_url": "https://bible.helloao.org/api/ENGWEBP/complete.simple.json",
+      "title": "World English Bible"
+    },
+    "size": 1961850,
+    "tier": "core"
+  },
+  {
+    "file": "kjv.spack",
+    "manifest": {
+      "attribution": "King James Version via eBible.org / HelloAO",
+      "code": "KJV",
+      "has_morphology": false,
+      "id": "helloao-kjv",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "eng",
+      "license": "Public Domain",
+      "source_url": "https://bible.helloao.org/api/eng_kjv/complete.simple.json",
+      "title": "King James Version"
+    },
+    "size": 1970782,
+    "tier": "core"
+  },
+  {
+    "file": "asv.spack",
+    "manifest": {
+      "attribution": "American Standard Version (1901) via eBible.org / HelloAO",
+      "code": "ASV",
+      "has_morphology": false,
+      "id": "helloao-asv",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "eng",
+      "license": "Public Domain",
+      "source_url": "https://bible.helloao.org/api/eng_asv/complete.simple.json",
+      "title": "American Standard Version (1901)"
+    },
+    "size": 1943987,
+    "tier": "background"
+  },
+  {
+    "file": "ylt.spack",
+    "manifest": {
+      "attribution": "Young's Literal Translation via eBible.org / HelloAO",
+      "code": "YLT",
+      "has_morphology": false,
+      "id": "helloao-ylt",
+      "is_rtl": false,
+      "kind": "BibleText",
+      "language": "eng",
+      "license": "Public Domain",
+      "source_url": "https://bible.helloao.org/api/eng_ylt/complete.simple.json",
+      "title": "Young's Literal Translation"
+    },
+    "size": 2034772,
+    "tier": "background"
+  },
+  {
+    "file": "ubs_grc.spack",
+    "manifest": {
+      "attribution": "United Bible Societies Open License Dictionaries (github.com/ubsicap/ubs-open-license)",
+      "code": "UBS-GRC",
+      "has_morphology": false,
+      "id": "ubs-grc",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/ubsicap/ubs-open-license",
+      "title": "UBS Semantic Dictionary of the Greek NT"
+    },
+    "size": 437121,
+    "tier": "core"
+  },
+  {
+    "file": "ubs_heb.spack",
+    "manifest": {
+      "attribution": "United Bible Societies Open License Dictionaries (github.com/ubsicap/ubs-open-license)",
+      "code": "UBS-HEB",
+      "has_morphology": false,
+      "id": "ubs-heb",
+      "is_rtl": true,
+      "kind": "Lexicon",
+      "language": "heb",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/ubsicap/ubs-open-license",
+      "title": "UBS Semantic Dictionary of Biblical Hebrew"
+    },
+    "size": 733491,
+    "tier": "core"
+  },
+  {
+    "file": "abbott.spack",
+    "manifest": {
+      "attribution": "G. Abbott-Smith (1922) TEI XML via Translatable Exegetical Tools",
+      "code": "ABBOTT",
+      "has_morphology": false,
+      "id": "abbott-smith",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "Public Domain",
+      "source_url": "https://github.com/translatable-exegetical-tools/Abbott-Smith",
+      "title": "Abbott-Smith Manual Greek Lexicon (1922)"
+    },
+    "size": 765710,
+    "tier": "background"
+  },
+  {
+    "file": "xrefs.spack",
+    "manifest": {
+      "attribution": "OpenBible.info Cross-References (Treasury of Scripture Knowledge + crowd votes)",
+      "code": "XREFS",
+      "has_morphology": false,
+      "id": "openbible-xrefs",
+      "is_rtl": false,
+      "kind": "CrossRefs",
+      "language": "mul",
+      "license": "CC BY 4.0",
+      "source_url": "https://www.openbible.info/labs/cross-references/",
+      "title": "Treasury of Scripture Knowledge / OpenBible Ranked Cross-References"
+    },
+    "size": 1316552,
+    "tier": "background"
+  },
+  {
+    "file": "fathers.spack",
+    "manifest": {
+      "attribution": "Historical Christian Faith Commentaries Database (github.com/HistoricalChristianFaith/Commentaries-Database)",
+      "code": "FATHERS",
+      "has_morphology": false,
+      "id": "church-fathers",
+      "is_rtl": false,
+      "kind": "Commentary",
+      "language": "eng",
+      "license": "Public Domain / Open Source",
+      "source_url": "https://github.com/HistoricalChristianFaith/Commentaries-Database",
+      "title": "Ancient Church Fathers & Patristic Catenae (AD 50–1300)"
+    },
+    "size": 11427756,
+    "tier": "background"
+  },
+  {
+    "file": "entities.spack",
+    "manifest": {
+      "attribution": "STEPBible.org / Tyndale House, Cambridge (CC BY 4.0)",
+      "code": "TIPNR",
+      "has_morphology": false,
+      "id": "stepbible-tipnr",
+      "is_rtl": false,
+      "kind": "Entities",
+      "language": "eng",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/STEPBible/STEPBible-Data",
+      "title": "STEPBible Proper Nouns (People, Places & Entities)"
+    },
+    "size": 275895,
+    "tier": "background"
+  },
+  {
+    "file": "syntax.spack",
+    "manifest": {
+      "attribution": "Clear Bible MACULA Greek (LOWFAT Trees) & MACULA Hebrew (Groves/Participants)",
+      "code": "SYNTAX",
+      "has_morphology": true,
+      "id": "macula-syntax-trees",
+      "is_rtl": false,
+      "kind": "Syntax",
+      "language": "mul",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/Clear-Bible/macula-greek",
+      "title": "MACULA Greek LOWFAT & Hebrew Clause Syntax Trees"
+    },
+    "size": 12025104,
+    "tier": "background"
+  },
+  {
+    "file": "bdb.spack",
+    "manifest": {
+      "attribution": "OpenScriptures Hebrew Lexicon (Brown-Driver-Briggs, 1906)",
+      "code": "BDB",
+      "has_morphology": false,
+      "id": "openscriptures-bdb",
+      "is_rtl": true,
+      "kind": "Lexicon",
+      "language": "heb",
+      "license": "CC BY 4.0 / Public Domain",
+      "source_url": "https://github.com/openscriptures/HebrewLexicon",
+      "title": "Brown-Driver-Briggs Hebrew & Aramaic Lexicon"
+    },
+    "size": 598725,
+    "tier": "background"
+  },
+  {
+    "file": "lsj.spack",
+    "manifest": {
+      "attribution": "Liddell-Scott-Jones (1940) via Perseus & Logeion / Helma Dik (Unicode edition)",
+      "code": "LSJ",
+      "has_morphology": false,
+      "id": "logeion-lsj-biblical",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/helmadik/LSJLogeion",
+      "title": "Liddell-Scott-Jones Classical & LXX Greek Lexicon"
+    },
+    "size": 2163305,
+    "tier": "background"
+  },
+  {
+    "file": "collation.spack",
+    "manifest": {
+      "attribution": "Center for New Testament Restoration (CNTR) Manuscript Transcriptions",
+      "code": "CNTR-MSS",
+      "has_morphology": false,
+      "id": "cntr-nt-collation",
+      "is_rtl": false,
+      "kind": "Collation",
+      "language": "grc",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/CenterForNewTestamentRestoration/manuscripts",
+      "title": "CNTR Early NT Manuscript Collation (P45–P75, א, B, A, C, D, W)"
+    },
+    "size": 844293,
+    "tier": "background"
+  }
+]

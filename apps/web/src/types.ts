@@ -1,0 +1,545 @@
+export interface PackManifest {
+  id: string;
+  code: string;
+  title: string;
+  kind: 'BibleText' | 'Lexicon' | 'CrossRefs' | 'Commentary' | 'Entities' | 'Syntax' | 'Collation';
+  language: string;
+  is_rtl: boolean;
+  has_morphology: boolean;
+  license: string;
+  attribution: string;
+  source_url: string;
+}
+
+export interface PackIndexEntry {
+  file: string;
+  tier?: 'core' | 'background';
+  size: number;
+  manifest: PackManifest;
+}
+
+export interface BookMeta {
+  id: number;
+  usfm: string;
+  name: string;
+  isNt: boolean;
+}
+
+export interface TokenView {
+  token_id: number;
+  surface: string;
+  after: string;
+  lemma: string;
+  gloss: string;
+  morph_code: string;
+  morph_color: string;
+  strong: string;
+}
+
+export interface DiffSpan {
+  text: string;
+  changed: boolean;
+}
+
+export interface VerseView {
+  pack_code: string;
+  language: string;
+  is_rtl: boolean;
+  has_morphology: boolean;
+  verse_id: number;
+  reference: string;
+  tokens: TokenView[];
+  plain_text: string;
+  diff_spans: DiffSpan[] | null;
+}
+
+export interface ChapterView {
+  pack_code: string;
+  book_id: number;
+  book_name: string;
+  chapter: number;
+  is_rtl: boolean;
+  has_morphology: boolean;
+  verses: VerseView[];
+}
+
+export interface DisplayOptions {
+  show_hebrew_vowels: boolean;
+  show_hebrew_cantillation: boolean;
+  show_greek_accents: boolean;
+  diff_against_first: boolean;
+}
+
+export interface SearchHit {
+  verse_id: number;
+  reference: string;
+  matched_token_ids: number[];
+  snippet: string;
+}
+
+export interface SearchResult {
+  query: string;
+  version_code: string;
+  total_verses: number;
+  total_hits: number;
+  hits: SearchHit[];
+  book_counts: [number, number][];
+  elapsedMs?: number;
+}
+
+export interface UseOccurrence {
+  verse_id: number;
+  reference: string;
+  surface: string;
+  snippet: string;
+}
+
+export interface FormStat {
+  surface: string;
+  morph_code: string;
+  morph_human: string;
+  count: number;
+}
+
+export interface LexiconSense {
+  domain: string;
+  glosses: string[];
+  definition: string;
+}
+
+export interface LexiconEntry {
+  headword: string;
+  norm_headword: string;
+  strongs: string[];
+  summary: string;
+  senses: LexiconSense[];
+}
+
+export interface LexiconResult {
+  lexicon_code: string;
+  lexicon_title: string;
+  entries: LexiconEntry[];
+}
+
+export interface LexiconSearchHit {
+  lexicon_code: string;
+  lexicon_title: string;
+  language: string;
+  entry: LexiconEntry;
+}
+
+export interface TokenAnalysis {
+  pack_code: string;
+  token_id: number;
+  verse_id: number;
+  reference: string;
+  book_name: string;
+  surface: string;
+  lemma: string;
+  norm_lemma: string;
+  strong: string;
+  morph_code: string;
+  morph_human: string;
+  gloss: string;
+  domain: string;
+  syntax_role: string;
+  book_lemma_count: number;
+  corpus_lemma_count: number;
+  book_form_count: number;
+  corpus_form_count: number;
+  book_occurrences: UseOccurrence[];
+  corpus_occurrences: UseOccurrence[];
+  exact_form_occurrences: UseOccurrence[];
+  forms: FormStat[];
+  book_distribution: [number, number][];
+  lexicons: LexiconResult[];
+}
+
+export interface CrossRefView {
+  to_start: number;
+  to_end: number;
+  reference: string;
+  votes: number;
+  preview: string;
+}
+
+export interface CommentaryView {
+  author: string;
+  era: string;
+  work: string;
+  text: string;
+}
+
+export interface CommentaryAuthor {
+  name: string;
+  era: string;
+}
+
+export interface EntityEntry {
+  id: string;
+  name: string;
+  kind: string;
+  description: string;
+  strong: string;
+  verses: number[];
+}
+
+export interface RelatedVerse {
+  verse_id: number;
+  reference: string;
+  score: number;
+  shared_words: string[];
+  snippet: string;
+}
+
+export interface ManuscriptWitness {
+  id: string;
+  siglum: string;
+  name: string;
+  date: string;
+  scope: string;
+  repository: string;
+  viewer_url: string;
+  iiif_manifest: string | null;
+  notes: string;
+}
+
+export interface EditionLine {
+  code: string;
+  title: string;
+  text: string;
+  diff_spans: DiffSpan[];
+}
+
+export interface VariantReport {
+  verse_id: number;
+  reference: string;
+  has_difference: boolean;
+  editions: EditionLine[];
+  witnesses: ManuscriptWitness[];
+}
+
+export interface GseNode {
+  id: number;
+  label: string;
+  lemma: string | null;
+  exact_surface: string | null;
+  strong: string | null;
+  morph_pattern: string | null;
+  domain: string | null;
+}
+
+export interface GseEdge {
+  from: number;
+  to: number;
+  ordered: boolean;
+  min_dist: number;
+  max_dist: number;
+  agree_case: boolean;
+  agree_gender: boolean;
+  agree_number: boolean;
+  agree_person: boolean;
+  agree_tense: boolean;
+  agree_lemma: boolean;
+  forbid_between_morph: string | null;
+}
+
+export interface GseQuery {
+  name: string;
+  version_code: string;
+  nodes: GseNode[];
+  edges: GseEdge[];
+  limit_books: number[] | null;
+}
+
+export interface GsePreset {
+  id: string;
+  title: string;
+  description: string;
+  query: GseQuery;
+}
+
+export interface WordListItem {
+  lemma: string;
+  norm_lemma: string;
+  strong: string;
+  gloss: string;
+  morph_sample: string;
+  range_count: number;
+  corpus_count: number;
+  sample_verse_id: number;
+  sample_ref: string;
+}
+
+export interface WordListFilter {
+  books: number[] | null;
+  chapter: number | null;
+  verse_ids: number[] | null;
+  min_freq: number | null;
+  max_freq: number | null;
+  max_corpus_freq: number | null;
+  pos_code: string | null;
+  limit: number;
+}
+
+export interface SynopsisPassageRef {
+  label: string;
+  book: number;
+  chapter: number;
+  start_verse: number;
+  end_verse: number;
+}
+
+export interface SynopsisPericope {
+  id: string;
+  category: string;
+  title: string;
+  parallels: SynopsisPassageRef[];
+}
+
+export interface SynopsisColumnView {
+  label: string;
+  verses: VerseView[];
+  original_verses: VerseView[];
+}
+
+export interface PerfMetric {
+  op: string;
+  ms: number;
+  at: number;
+}
+
+export interface VerseHubData {
+  crossRefs: CrossRefView[];
+  commentaries: CommentaryView[];
+  entities: EntityEntry[];
+  related: RelatedVerse[];
+  variants: VariantReport;
+  elapsedMs: number;
+}
+
+export type CommandAction =
+  | { Navigate: { verse_id: number } }
+  | { SwitchVersion: { code: string } }
+  | { DisplayAdd: { code: string } }
+  | { DisplayRemove: { code: string } }
+  | 'DisplayClear'
+  | { SetLimit: { range_label: string; books: number[] } }
+  | 'ClearLimit'
+  | { Search: { raw: string } };
+
+export type NlAction =
+  | {
+      kind: 'Search';
+      version_code: string;
+      query: string;
+      limit_books: number[] | null;
+    }
+  | {
+      kind: 'Gse';
+      query: GseQuery;
+    }
+  | {
+      kind: 'JumpAndTab';
+      verse_id: number;
+      tab: string;
+      author_filter: string | null;
+    }
+  | {
+      kind: 'OpenTool';
+      tool: string;
+      version_code: string | null;
+      book_id: number | null;
+      max_corpus_freq: number | null;
+    };
+
+export interface NlPlan {
+  original: string;
+  summary: string;
+  expanded_query: string;
+  version_code: string;
+  scope_label: string | null;
+  action: NlAction;
+}
+
+export interface AutocompleteItem {
+  id: string;
+  category: string;
+  title: string;
+  subtitle: string;
+  badge: string | null;
+  script: string | null;
+  action_kind: 'command' | 'jump' | 'gse_preset' | 'tool' | 'synopsis' | string;
+  action_value: string;
+  target_version: string | null;
+}
+
+export interface AutocompleteSection {
+  id: string;
+  label: string;
+  items: AutocompleteItem[];
+}
+
+export interface AutocompleteResponse {
+  query: string;
+  elapsedMs?: number;
+  sections: AutocompleteSection[];
+}
+
+/** Exact canonical chapter counts for books 1..=66 (index 0 unused). */
+export const BOOK_CHAPTERS: Record<number, number> = {
+  1: 50, 2: 40, 3: 27, 4: 36, 5: 34, 6: 24, 7: 21, 8: 4, 9: 31, 10: 24,
+  11: 22, 12: 25, 13: 29, 14: 36, 15: 10, 16: 13, 17: 10, 18: 42, 19: 150, 20: 31,
+  21: 12, 22: 8, 23: 66, 24: 52, 25: 5, 26: 48, 27: 12, 28: 14, 29: 3, 30: 9,
+  31: 1, 32: 4, 33: 7, 34: 3, 35: 3, 36: 3, 37: 2, 38: 14, 39: 4,
+  40: 28, 41: 16, 42: 24, 43: 21, 44: 28, 45: 16, 46: 16, 47: 13, 48: 6, 49: 6,
+  50: 4, 51: 4, 52: 5, 53: 3, 54: 6, 55: 4, 56: 3, 57: 1, 58: 13, 59: 5,
+  60: 5, 61: 3, 62: 5, 63: 1, 64: 1, 65: 1, 66: 22,
+};
+
+export function chaptersInBook(bookId: number): number {
+  return BOOK_CHAPTERS[bookId] ?? 1;
+}
+
+export interface SyntaxNode {
+  node_type: string;
+  role: string;
+  rule: string;
+  clause_type: string;
+  surface: string;
+  lemma: string;
+  gloss: string;
+  morph: string;
+  strong: string;
+  xml_id: string;
+  referent: string;
+  subjref: string;
+  frame: string;
+  children: SyntaxNode[];
+}
+
+export interface VerseSyntax {
+  verse_id: number;
+  language: string;
+  sentence_text: string;
+  root: SyntaxNode;
+}
+
+export interface CollationWitnessView {
+  code: string;
+  siglum: string;
+  name: string;
+  date: string;
+  page: string;
+  text: string;
+  differs: boolean;
+  diff_spans: DiffSpan[];
+}
+
+export interface VaultNoteSummary {
+  fileName: string;
+  verseId: number;
+  reference: string;
+  preview: string;
+}
+
+export type TranslationNoteTag = 'lexical' | 'syntax' | 'textual' | 'theology' | 'note';
+
+export interface TranslationNote {
+  id: string;
+  start: number;
+  end: number;
+  quote: string;
+  tag: TranslationNoteTag;
+  body: string;
+  updatedAt: number;
+}
+
+export interface TranslationWordLink {
+  id: string;
+  origTokenIdx: number;
+  origSurface: string;
+  origLemma: string;
+  transWordIdxs: number[];
+}
+
+export interface UserTranslationVerse {
+  verseId: number;
+  reference: string;
+  text: string;
+  confirmed: boolean;
+  updatedAt: number;
+  links: TranslationWordLink[];
+  notes: TranslationNote[];
+}
+
+export type UserTranslationStore = Record<string, UserTranslationVerse>;
+
+export interface IiifCanvas {
+  i: number;
+  l: string;
+  s: string;
+}
+
+export interface IiifRange {
+  label: string;
+  start: number;
+  end: number;
+}
+
+export interface IiifManuscript {
+  id: string;
+  name: string;
+  siglum: string;
+  date: string;
+  repository: string;
+  license: string;
+  manifest_url: string;
+  canvas_count: number;
+  ranges: IiifRange[];
+  canvases: IiifCanvas[];
+  book_map?: Record<string, [number, number]>;
+}
+
+export type IiifManuscriptIndex = Record<string, IiifManuscript>;
+
+export type BrowseMode = 'single' | 'multi' | 'interlinear';
+export type AnalysisTab =
+  | 'analysis'
+  | 'syntax'
+  | 'use'
+  | 'forms'
+  | 'word'
+  | 'xrefs'
+  | 'fathers'
+  | 'mss'
+  | 'versions'
+  | 'stats'
+  | 'notes';
+
+export type ActiveModal =
+  | null
+  | 'gse'
+  | 'wlm'
+  | 'vlm'
+  | 'synopsis'
+  | 'flashcards'
+  | 'report'
+  | 'palette'
+  | 'perf'
+  | 'manuscripts'
+  | 'phrasing'
+  | 'atlas'
+  | 'share';
+
+export function unpackVerseId(v: number): { book: number; chapter: number; verse: number } {
+  return {
+    book: (v >>> 25) & 0x7f,
+    chapter: (v >>> 16) & 0x1ff,
+    verse: (v >>> 7) & 0x1ff,
+  };
+}
+
+export function packVerseId(book: number, chapter: number, verse: number): number {
+  return (((book & 0x7f) << 25) | ((chapter & 0x1ff) << 16) | ((verse & 0x1ff) << 7)) >>> 0;
+}

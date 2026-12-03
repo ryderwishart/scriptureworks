@@ -1,0 +1,67 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ScriptureWorks",
+  "version": "0.1.0",
+  "identifier": "com.ryderwishart.scriptureworks",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../web run dev -- --port 5173",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix ../web run build:desktop",
+    "frontendDist": "../../web/dist-desktop"
+  },
+  "app": {
+    "macOSPrivateApi": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ScriptureWorks",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "center": true,
+        "resizable": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' ipc: http://ipc.localhost https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "category": "Reference",
+    "copyright": "Copyright © 2026 Ryder Wishart (MIT License)",
+    "shortDescription": "Free, ultrafast original-language Bible exegesis workbench",
+    "longDescription": "ScriptureWorks is a free, open-source original-language Bible exegesis workbench inspired by BibleWorks, featuring Greek NT, Hebrew OT, Septuagint, morphological & grammatical search, UBS & Abbott-Smith lexicons, TSK cross-references, Church Fathers catenae, and manuscript apparatus.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../web/public/packs/": "packs/"
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "entitlements": "Entitlements.plist",
+      "hardenedRuntime": true
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENENTdGNzQ0REE3QzlBMEUKUldRT21uemFSUGRYelg2bWdKZDRhQjBqQWpGNkFsYlpCdWZxZDIrQmpRemdrOENIVjBIZkVKOEMK",
+      "endpoints": [
+        "https://scriptureworks.app/updates/native/latest.json"
+      ]
+    }
+  }
+}

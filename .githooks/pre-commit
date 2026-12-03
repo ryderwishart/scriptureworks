@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+echo "⚡ Running ScriptureWorks pre-commit quality & performance gate..."
+
+# 1. Fast unit tests
+cargo test -p scriptureworks-core --lib --quiet
+
+# 2. Release performance budget check (warns by default; set STRICT_PERF=1 to hard-fail)
+if [ -f "apps/web/public/packs/n1904.spack" ]; then
+  cargo test --release -p scriptureworks-core --test perf_harness -- --nocapture
+else
+  echo "⚠ [pre-commit] Skipping perf_harness (no compiled .spack files found; run cargo run --release -p scriptureworks-compiler)"
+fi
+
+# 3. Web bundle size guard (warns if built assets exceed budgets)
+if [ -d "apps/web/dist/assets" ]; then
+  JS_BYTES=$(gzip -c apps/web/dist/assets/index-*.js 2>/dev/null | wc -c | tr -d ' ')
+  WASM_BYTES=$(gzip -c apps/web/dist/assets/*.wasm 2>/dev/null | wc -c | tr -d ' ')
+  if [ "${JS_BYTES:-0}" -gt 75000 ]; then
+    echo "⚠ [bundle-budget] Main JS bundle is ${JS_BYTES}B gzipped (budget: 75000B)"
+  fi
+  if [ "${WASM_BYTES:-0}" -gt 350000 ]; then
+    echo "⚠ [bundle-budget] WASM engine is ${WASM_BYTES}B gzipped (budget: 350000B)"
+  fi
+fi
+
+echo "✓ Pre-commit checks complete."

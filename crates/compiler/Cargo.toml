@@ -1,0 +1,13 @@
+[package]
+name = "scriptureworks-compiler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+scriptureworks-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+quick-xml = "0.37"
+zstd = "0.13"
+rusqlite = { version = "0.32", features = ["bundled"] }

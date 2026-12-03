@@ -1,0 +1,14 @@
+target/
+node_modules/
+dist/
+dist-desktop/
+apps/site/dist/
+apps/desktop/src-tauri/gen/
+data-raw/
+apps/web/src/wasm/
+apps/web/public/packs/*.spack
+packs/*.spack
+.DS_Store
+*.log
+.keys/
+updates-dist/

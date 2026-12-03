@@ -1,0 +1,77 @@
+# ScriptureWorks
+
+> A **100% free**, open-source, offline-first original-language Bible exegesis workbench for macOS & the Web — created by [Ryder Wishart](https://ryderwishart.com) as a gift to pastors, translators, seminary students, and scholars everywhere.
+>
+> *Remember BibleWorks? ScriptureWorks is an independent MIT-licensed tribute inspired by the speed, keyboard ergonomics, and text-first exegesis discipline of BibleWorks (1992–2018).*
+
+- **Website:** [https://scriptureworks.app](https://scriptureworks.app)
+- **Live Web App (Offline PWA):** [https://scriptureworks.app/app/](https://scriptureworks.app/app/)
+- **Creator:** [Ryder Wishart](https://ryderwishart.com)
+- **License:** [MIT License](./LICENSE) (source code; bundled scholarly texts retain their respective open/public-domain licenses in [ATTRIBUTIONS.md](./ATTRIBUTIONS.md))
+
+## What’s Inside (19 Compiled `.spack` Primary Source Packs)
+- **Original Languages & Ancient Texts:**
+  - `N1904` (Nestle 1904 Greek NT + Clear-Bible MACULA morphology, glosses & UBS domains)
+  - `WLC` (Westminster Leningrad Codex Hebrew/Aramaic OT + OSHB morphology + Groves syntax + aligned LXX links)
+  - `LXX` (Rahlfs 1935 Septuagint + UPenn CATSS morphology)
+  - `SRGNT` (CNTR Statistical Restoration Greek NT)
+- **Open English Translations:** `BSB`, `WEB`, `KJV`, `ASV` (1901), `YLT` (Young’s Literal)
+- **Scholarly Lexicons:**
+  - **UBS Semantic Dictionary of the Greek NT (SDGNT)** & **UBS Semantic Dictionary of Biblical Hebrew (SDBH)**
+  - **Brown-Driver-Briggs Hebrew & Aramaic Lexicon (BDB)**
+  - **Liddell-Scott-Jones Classical & LXX Greek Lexicon (LSJ)**
+  - **Abbott-Smith Manual Greek Lexicon (1922)** with Hebrew/LXX equivalents
+- **Syntax, Manuscripts & Ancient Secondary Data:**
+  - **MACULA Greek LOWFAT & Hebrew Clause Syntax Trees (`SYNTAX`)**
+  - **CNTR Early NT Manuscript Collation (`CNTR-MSS`)** — 𝔓45–𝔓75, א, B, A, C, D, W
+  - **325,259** ranked Treasury of Scripture Knowledge / OpenBible cross-references (`XREFS`)
+  - **68,993** Church Fathers commentary excerpts across **336 patristic authors** (AD 50–1300) (`FATHERS`)
+  - **4,263** STEPBible TIPNR biblical people, places & entities (`TIPNR`) + interactive **Biblical Atlas**
+  - Direct **IIIF / High-Res Manuscript Deep-Zoom Viewer** (Sinaiticus, Vaticanus, Bezae, 𝔓66, 𝔓46, Leningradensis, Dead Sea Scrolls, NTVMR)
+
+## Power Tools & Shortcuts
+- **`Esc`** — Jump straight to the BibleWorks Command Line (`jn 3:16`, `.agapaw kosmos`, `.pisteuw@vpa*`, `.*@vqp3ms`, `.faith works;4`, `'son of man`, `d lxx`, `l rom`)
+- **`Cmd/Ctrl+K`** — Global Quick Finder across Books, Verses, Lexicons, People & Places, and Tools
+- **`Shift` (hold)** — Freeze the 3rd & 4th Analysis columns while moving the mouse
+- **Graphical Search Engine (`GSE`)** — Visual multi-node query builder with Case/Gender/Number/Lemma agreement & scholarly presets (*Granville Sharp*, *Genitive Absolute*, *Aorist Participle + Imperative*, *Hebrew Infinitive Absolute + Cognate Verb*)
+- **Word List Manager (`WLM`)** — Passage vocab extraction, *hapax legomena*, Book A vs. Book B set operations (`A − B`, `A ∩ B`, `A ∪ B`), CSV export & Flashcard launcher
+- **Verse List Manager (`VLM`)** — Save/combine verse lists with RoaringBitmap set operations
+- **Synopsis Window** — Synoptic Gospel & OT-in-NT quotation harmony (WLC + LXX + N1904 + BSB)
+- **Phrasing Studio (Arcing / Bracketing)**, **Syntax Tree Viewer**, **Biblical Atlas**, **Morphology Color Filters**, **Vocabulary Flashcards**, **Persistent Verse Notes**, and **Exegetical Markdown Dossier Generator**
+
+## Performance Benchmarking & Pre-Commit Gate
+Every search, hover lookup, GSE agreement query, and Verse Hub hydration executes in Rust — natively on macOS (Tauri v2) and in Rust WebAssembly inside a dedicated Web Worker on the web (zero main-thread blocking, cached locally in OPFS for 100% offline study).
+
+```bash
+# Install the git pre-commit hook (warns on performance or bundle regressions; STRICT_PERF=1 hard-fails)
+./scripts/install-hooks.sh
+
+# Run the 16-workload release benchmark test harness directly
+./scripts/bench.sh
+
+# Refresh perf-baseline.json after intentional architecture upgrades
+UPDATE_PERF_BASELINE=1 ./scripts/bench.sh
+```
+
+## Full Build from Scratch
+```bash
+# 1. Fetch open scholarly sources & compile .spack files
+./scripts/fetch-sources.sh
+cargo run --release -p scriptureworks-compiler
+
+# 2. Build Rust WASM bridge
+wasm-pack build crates/wasm --target web --out-dir ../../apps/web/src/wasm --release
+
+# 3. Run web app locally
+cd apps/web && npm install && npm run dev
+
+# 4. Build unified marketing site + web app for Cloudflare Workers
+cd apps/site && npm install && npm run build
+
+# 5. Build native macOS desktop app (Tauri v2)
+cd apps/desktop && npm install && npm run build
+```
+
+## License & Attributions
+ScriptureWorks is open-source software released under the [MIT License](./LICENSE).
+All bundled ancient texts, translations, lexicons, and scholarly datasets remain governed by their respective open and public-domain licenses — see [ATTRIBUTIONS.md](./ATTRIBUTIONS.md).
