@@ -68,7 +68,12 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
+          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } elseif ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { '' }
+          if ($tag) {
+            $env:SW_UI_VERSION = $tag.TrimStart('v')
+          }
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
             npx tauri build --bundles nsis,msi
           } else {
@@ -98,7 +103,11 @@ jobs:
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) { $exists = $false }
           if (-not $exists) {
-            gh release create $tag --title "ScriptureWorks $tag" --generate-notes
+            gh release create $tag --target main --title "ScriptureWorks $tag" --generate-notes 2>$null
+            if ($LASTEXITCODE -ne 0) {
+              # Sibling platform job may have created the release concurrently
+              gh release view $tag | Out-Null
+            }
           }
           $files = @()
           $files += Get-ChildItem -Path "target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
@@ -147,7 +156,15 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
+          TAG="${INPUT_TAG:-}"
+          if [ -z "$TAG" ] && [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          fi
+          if [ -n "$TAG" ]; then
+            export SW_UI_VERSION="${TAG#v}"
+          fi
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             npx tauri build --bundles app,dmg
           else
@@ -172,7 +189,7 @@ jobs:
         run: |
           TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "ScriptureWorks $TAG" --generate-notes
+            gh release create "$TAG" --target main --title "ScriptureWorks $TAG" --generate-notes || gh release view "$TAG" >/dev/null
           fi
           shopt -s nullglob
           FILES=(

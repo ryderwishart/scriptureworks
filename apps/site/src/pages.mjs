@@ -19,17 +19,17 @@ export const PACKS_CATALOG = [
   { code: 'BDB', name: 'Brown-Driver-Briggs Hebrew & Aramaic Lexicon', kind: 'Hebrew Lexicon', details: 'Classic 1906 scholarly Hebrew lexicon via OpenScriptures', license: 'CC BY 4.0 / PD' },
   { code: 'LSJ', name: 'Liddell-Scott-Jones Classical & LXX Greek Lexicon', kind: 'Greek Lexicon', details: 'Unicode LSJ entries covering Classical, Koine & Septuagint usage', license: 'CC BY-SA 4.0' },
   { code: 'ABBOTT', name: 'Abbott-Smith Manual Greek Lexicon (1922)', kind: 'Greek Lexicon', details: 'Concise NT Greek lexicon with Hebrew & Septuagint equivalents', license: 'Public Domain' },
+  { code: 'THAYER', name: 'Thayer’s Greek-English Lexicon of the NT (1889)', kind: 'Greek Lexicon', details: '6,133 entries with detailed sense outlines, NT citations & synonym distinctions', license: 'Public Domain' },
+  { code: 'LSJ-BIBLE', name: 'STEPBible Full Formatted LSJ Bible Lexicon', kind: 'Greek Lexicon', details: '11,033 entries covering POxy papyri, LXX, 1 Enoch & NT Greek', license: 'CC BY 4.0' },
+  { code: 'STEP-GRC', name: 'STEPBible Extended Strong’s Greek Lexicon (TBESG)', kind: 'Greek Lexicon', details: '11,034 entries with LXX Hebrew equivalents & grammatical notes', license: 'CC BY 4.0' },
+  { code: 'STEP-HEB', name: 'STEPBible Extended Strong’s Hebrew Lexicon (TBESH)', kind: 'Hebrew Lexicon', details: '11,291 entries with disambiguated Hebrew & Aramaic homonyms', license: 'CC BY 4.0' },
+  { code: 'DODSON', name: 'Dodson Greek-English Lexicon', kind: 'Greek Lexicon', details: '5,410 concise entries synthesizing Abbott-Smith, Berry, Souter & Strong', license: 'CC0 1.0' },
+  { code: 'STRONGS-H', name: 'OpenScriptures Strong’s Hebrew & Aramaic Dictionary', kind: 'Hebrew Lexicon', details: '8,674 entries with derivations, KJV renderings & root notes', license: 'CC BY-SA 4.0 / PD' },
   { code: 'SYNTAX', name: 'MACULA Greek LOWFAT & Hebrew Clause Syntax Trees', kind: 'Syntax Trees', details: 'Interactive clause, phrase, and participant structure trees', license: 'CC BY 4.0' },
   { code: 'CNTR-MSS', name: 'CNTR Early NT Manuscript Collation', kind: 'Apparatus', details: 'Witness transcriptions for 𝔓45–𝔓75, א (Sinaiticus), B (Vaticanus), A, C, D, W', license: 'CC BY-SA 4.0' },
   { code: 'XREFS', name: 'Treasury of Scripture Knowledge / OpenBible', kind: 'Cross-References', details: '325,259 vote-ranked cross-references linked to every verse', license: 'CC BY 4.0' },
   { code: 'FATHERS', name: 'Ancient Church Fathers & Patristic Catenae', kind: 'Commentaries', details: '68,993 patristic commentary excerpts across 336 authors (AD 50–1300)', license: 'Public Domain / Open' },
   { code: 'TIPNR', name: 'STEPBible Proper Nouns (People, Places & Atlas)', kind: 'Entities & Atlas', details: '4,263 biblical people, places & offline historical geography map', license: 'CC BY 4.0' },
-  { code: 'THAYER', name: 'Thayer’s Greek-English Lexicon of the NT (1889)', kind: 'Greek Lexicon', details: '6,133 entries with detailed sense outlines & NT citations', license: 'Public Domain' },
-  { code: 'LSJ-BIBLE', name: 'STEPBible Full Formatted LSJ Bible Lexicon', kind: 'Greek Lexicon', details: '11,033 entries covering POxy papyri, LXX, 1 Enoch & NT Greek', license: 'CC BY 4.0' },
-  { code: 'STEP-GRC', name: 'STEPBible Extended Strong’s Greek Lexicon (TBESG)', kind: 'Greek Lexicon', details: '11,034 entries with LXX Hebrew equivalents & grammatical notes', license: 'CC BY 4.0' },
-  { code: 'STEP-HEB', name: 'STEPBible Extended Strong’s Hebrew Lexicon (TBESH)', kind: 'Hebrew Lexicon', details: '11,291 entries with disambiguated Hebrew & Aramaic homonyms', license: 'CC BY 4.0' },
-  { code: 'DODSON', name: 'Dodson Greek-English Lexicon', kind: 'Greek Lexicon', details: '5,410 concise entries synthesizing Abbott-Smith, Berry, Souter & Strong', license: 'CC0 1.0' },
-  { code: 'STRONGS-H', name: 'OpenScriptures Strong’s Hebrew & Aramaic Dictionary', kind: 'Hebrew Lexicon', details: '8,674 entries with KJV renderings and root notes', license: 'CC BY-SA 4.0 / PD' },
 ];
 
 export const SHARE_SECTION_HTML = `
@@ -76,7 +76,7 @@ export function buildPages() {
     url: SITE_URL,
     applicationCategory: 'ReferenceApplication',
     operatingSystem: 'macOS 12+, Windows 10/11, Web (Offline PWA)',
-    softwareVersion: '0.1.0',
+    softwareVersion: '0.1.3',
     license: 'https://opensource.org/licenses/MIT',
     isAccessibleForFree: true,
     offers: {
@@ -90,15 +90,18 @@ export function buildPages() {
       url: CREATOR_URL,
     },
     description:
-      'A 100% free, MIT open-source, offline-friendly original-language Bible exegesis workbench inspired by BibleWorks, featuring Greek NT, Hebrew OT, Septuagint, BDB, LSJ, UBS lexicons, syntax trees, Church Fathers, and TSK cross-references.',
+      'A 100% free, MIT open-source, offline-friendly original-language Bible exegesis workbench inspired by BibleWorks, featuring 25 compiled offline packs, 11 Greek & Hebrew lexicons, a Corpus-Driven SFL & Monosemic Lexical Profile + Thematic Graph Studio, 1,518 cached Free Use Bible translations & 26 commentaries, syntax trees, Church Fathers, and TSK cross-references.',
     featureList: [
       'BibleWorks-style Command Line & sub-millisecond morphological search',
       'Nestle 1904 Greek NT, Westminster Leningrad Codex Hebrew OT, Rahlfs Septuagint LXX, SRGNT',
-      'BDB, LSJ, Abbott-Smith, UBS SDGNT & UBS SDBH lexicons offline',
+      '11 offline lexicons: BDB, LSJ, STEPBible LSJ, Thayer, UBS SDGNT & SDBH, STEPBible TBESG & TBESH, Abbott-Smith, Dodson, OpenScriptures Strong’s Hebrew',
+      'Corpus-Driven SFL & Monosemic Lexical Profile + Interactive Thematic Graph Studio (grounded in Barr, Porter & Wishart)',
+      '1,518 cached Free Use Bible API translations & 26 classic commentaries alongside 68,993 Church Fathers quotes',
+      'One-click deep-links to Accordance (BDAG/HALOT), Logos, Logeion & Sefaria',
       'Graphical Search Engine (GSE) with Granville Sharp & Genitive Absolute presets',
       'MACULA Greek LOWFAT & Hebrew clause syntax trees + Phrasing/Arcing Studio',
-      '68,993 Church Fathers commentary excerpts & 325,259 ranked TSK cross-references',
       'Deep-Zoom IIIF Manuscripts (Vaticanus, Bezae, Sinaiticus) & Offline Biblical Atlas',
+      'Ed25519-signed automatic live updates with instant Update or Ignore controls',
     ],
   };
 
@@ -114,7 +117,7 @@ export function buildPages() {
       address: 'https://scriptureworks.app/',
       title: 'ScriptureWorks — Remember BibleWorks? Free, Offline Greek & Hebrew Bible Exegesis App',
       description:
-        'Remember BibleWorks? ScriptureWorks is a 100% free, MIT open-source, offline-friendly tribute app for original-language Bible exegesis on macOS, Windows & the Web. Greek NT, Hebrew OT, LXX, BDB, LSJ, UBS lexicons, syntax trees & Church Fathers.',
+        'Remember BibleWorks? ScriptureWorks is a 100% free, MIT open-source, offline-friendly tribute app for original-language Bible exegesis on macOS, Windows & the Web. 25 offline packs, 11 Greek & Hebrew lexicons, SFL Lexical Profile, 1,518 cached Bibles, syntax trees & Church Fathers.',
       jsonLd: [
         softwareJsonLd,
         {
@@ -145,7 +148,15 @@ export function buildPages() {
               name: 'Does ScriptureWorks work offline?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes. Both the native desktop apps (macOS and Windows) and the web app (via Service Worker + OPFS local caching) store all 19 compiled scholarly packs locally so every Greek, Hebrew, LXX, lexicon, syntax tree, and Church Fathers search runs offline.',
+                text: 'Yes. Both the native desktop apps (macOS and Windows) and the web app (via Service Worker + OPFS local caching) store all 25 compiled scholarly packs locally so every Greek, Hebrew, LXX, 11-lexicon, SFL lexical profile, syntax tree, and Church Fathers search runs offline — and any of the 1,518 Free Use Bible API translations or 26 commentaries you read are cached locally too.',
+              },
+            },
+            {
+              '@type': 'Question',
+              name: 'How does ScriptureWorks handle BDAG, HALOT, and TDNT?',
+              acceptedAnswer: {
+                '@type': 'Answer',
+                text: 'Proprietary works like BDAG, HALOT, and TDNT cannot be bundled in a free app, so ScriptureWorks ships 11 open scholarly lexicons offline (BDB, LSJ, STEPBible LSJ, Thayer, UBS SDGNT/SDBH, STEPBible TBESG/TBESH, Abbott-Smith, Dodson, OpenScriptures Strong’s), adds a Corpus-Driven SFL & Monosemic Lexical Profile + Thematic Graph Studio built on Barr/Porter/Wishart corpus linguistics to replace TDNT-style word-study fallacies, and includes one-click deep-links straight to your owned Accordance (BDAG/HALOT), Logos, Logeion, and Sefaria resources.',
               },
             },
             {
@@ -164,7 +175,7 @@ export function buildPages() {
   <div class="w98-titlebar">
     <div class="w98-title-left">
       <img class="w98-title-icon" src="/icons/icon-192.png" alt="" width="16" height="16">
-      <span class="w98-title-text">ScriptureWorks — Original-Language Bible Exegesis Workbench (v0.1.0)</span>
+      <span class="w98-title-text">ScriptureWorks — Original-Language Bible Exegesis Workbench (v0.1.3)</span>
     </div>
     <div class="w98-win-controls" aria-hidden="true">
       <span class="w98-ctrl-btn">_</span>
@@ -175,7 +186,7 @@ export function buildPages() {
   <div class="w98-body">
     <div class="y2k-marquee-bar">
       <span>✦ <strong>REMEMBER BIBLEWORKS?</strong> THIS IS A LOVE LETTER TO FAST, TEXT-FIRST EXEGESIS</span>
-      <span>19 OFFLINE PACKS · 0.2ms RUST ENGINE · \$0 FOREVER</span>
+      <span>25 OFFLINE PACKS · 11 LEXICONS · 1,518 BIBLES · \$0 FOREVER</span>
     </div>
 
     <div class="w98-paper">
@@ -196,9 +207,11 @@ export function buildPages() {
           </p>
           <p class="lead">
             Type <code>jn 3:16</code>, <code>.agapaw</code>, or <code>.pisteuw@vpa*</code> in the
-            Command Line, hover any Greek or Hebrew word for instant morphology, BDB, LSJ, UBS
-            Semantic Dictionaries, MACULA syntax trees, 68,993 Church Fathers quotes, and 325,259
-            cross-references — without paying \$1,000+ for bloated software.
+            Command Line, hover any Greek or Hebrew word for instant morphology, <strong>11 offline
+            lexicons</strong> (BDB, LSJ, Thayer, UBS, STEPBible, Abbott-Smith, Dodson), a
+            <strong>Corpus-Driven SFL Lexical Profile</strong>, <strong>1,518 cached translations &amp;
+            26 commentaries</strong>, MACULA syntax trees, and 68,993 Church Fathers quotes —
+            without paying \$1,000+ for bloated software.
           </p>
           <div class="btn-row">
             <a class="w98-btn primary" href="/app/">⚡ Launch Web App Now ✦</a>
@@ -299,19 +312,29 @@ export function buildPages() {
           <p><a href="/command-line-guide/">Read Command Line Guide →</a></p>
         </article>
         <article class="w98-groupbox white">
-          <h3>🏛 Greek, Hebrew &amp; LXX Offline</h3>
-          <p>Nestle 1904 + MACULA Greek, WLC + MACULA Hebrew, Rahlfs 1935 Septuagint, SRGNT, plus BDB, LSJ, Abbott-Smith, UBS SDGNT &amp; UBS SDBH — all in your pocket offline.</p>
+          <h3>🏛 Greek, Hebrew &amp; 11 Offline Lexicons</h3>
+          <p>Nestle 1904 + MACULA Greek, WLC + MACULA Hebrew, Rahlfs 1935 Septuagint, SRGNT, plus 11 offline lexicons (BDB, LSJ, STEPBible LSJ, Thayer, UBS SDGNT/SDBH, TBESG/TBESH, Abbott-Smith, Dodson, Strong’s) — plus 1-click Accordance (BDAG/HALOT), Logos, Logeion &amp; Sefaria links.</p>
           <p><a href="/greek-hebrew-exegesis/">Explore Original Languages →</a></p>
         </article>
         <article class="w98-groupbox white">
+          <h3>🧬 Corpus-Driven SFL Lexical Profile</h3>
+          <p>A linguistically disciplined, Barr/Porter/Wishart-grounded alternative to theological word-study fallacies: instant corpus register distributions, collocations, co-text profiles, and an interactive <strong>Thematic Graph Studio</strong>.</p>
+          <p><a href="/greek-hebrew-exegesis/#sfl-profile">See How SFL Profiling Works →</a></p>
+        </article>
+        <article class="w98-groupbox white">
+          <h3>🌐 1,518 Translations &amp; 26 Commentaries</h3>
+          <p>Edge-cached Free Use Bible API integration brings 1,518 global Bible translations and 26 classic commentaries (Matthew Henry, Calvin, Barnes, Gill, JFB &amp; more) right into your parallel column — cached locally for offline re-reading.</p>
+          <p><a href="/app/">Open Translations &amp; Commentaries →</a></p>
+        </article>
+        <article class="w98-groupbox white">
           <h3>✍ Sermon Prep &amp; Phrasing Studio</h3>
-          <p>Auto-seeded clause phrasing &amp; arcing from MACULA syntax trees, Exegetical Markdown Dossier export, 68,993 Church Fathers quotes, and persistent local verse notes.</p>
+          <p>Auto-seeded clause phrasing &amp; arcing from MACULA syntax trees, Exegetical Markdown Dossier export, 68,993 Church Fathers quotes, 325,259 TSK cross-references, and persistent local verse notes.</p>
           <p><a href="/sermon-prep-tools/">See Sermon Prep Tools →</a></p>
         </article>
         <article class="w98-groupbox white">
           <h3>📜 Manuscripts &amp; Biblical Atlas</h3>
           <p>CNTR early manuscript collation (𝔓45–𝔓75, א, B, A, C, D, W), deep-zoom IIIF folios (Codex Vaticanus &amp; Bezae), and an offline historical geography atlas linked to STEPBible TIPNR.</p>
-          <p><a href="/features/">Browse All 19 Packs →</a></p>
+          <p><a href="/features/">Browse All 25 Packs →</a></p>
         </article>
       </div>
     </div>
@@ -338,8 +361,12 @@ export function buildPages() {
           <div class="faq-answer">ScriptureWorks is an independent tribute to <a href="/bibleworks-alternative/">BibleWorks (1992–2018)</a>. Instead of selling a \$1,500 digital bookstore, it focuses purely on primary-source exegesis speed: sub-millisecond Rust search, instant hover parsing, syntax trees, and 100% offline reliability on macOS, Windows, and the web.</div>
         </details>
         <details class="w98-faq" name="home-faq">
+          <summary>What about BDAG, HALOT, and TDNT?</summary>
+          <div class="faq-answer">Proprietary copyrighted lexicons like BDAG, HALOT, and TDNT can’t be bundled in a free open-source app. Instead, ScriptureWorks ships <strong>11 scholarly lexicons offline</strong> (BDB, LSJ, STEPBible LSJ, Thayer, UBS SDGNT/SDBH, STEPBible TBESG/TBESH, Abbott-Smith, Dodson, OpenScriptures Strong’s), builds a live <strong>Corpus-Driven SFL &amp; Monosemic Lexical Profile + Thematic Graph Studio</strong> (grounded in James Barr, Stanley Porter &amp; Ryder Wishart’s corpus linguistics rather than TDNT-era concept-word fallacies), and gives you <strong>1-click deep-links</strong> to open the active lemma directly in your owned Accordance (BDAG/HALOT), Logos, Logeion, or Sefaria.</div>
+        </details>
+        <details class="w98-faq" name="home-faq">
           <summary>Can I run ScriptureWorks offline on a plane or in my study?</summary>
-          <div class="faq-answer">Yes! The native macOS and Windows desktop apps bundle every <code>.spack</code> file inside the application, and the <a href="/app/">web app</a> caches the engine and packs locally in your browser’s OPFS + Service Worker cache so it keeps working even with Wi-Fi turned completely off.</div>
+          <div class="faq-answer">Yes! The native macOS and Windows desktop apps bundle all 25 <code>.spack</code> files inside the application, and the <a href="/app/">web app</a> caches the engine and all 25 packs locally in your browser’s OPFS + Service Worker cache (plus any Free Use Bible API translations or commentaries you open) so it keeps working even with Wi-Fi turned completely off.</div>
         </details>
         <details class="w98-faq" name="home-faq">
           <summary>Who created ScriptureWorks?</summary>
@@ -426,7 +453,7 @@ ${SHARE_SECTION_HTML}
             </tr>
             <tr>
               <td><strong>Browse + Analysis + Use Columns</strong></td>
-              <td>Single, Parallel, and Interlinear browse modes with instant hover parsing, lexicon tabs (UBS, BDB, LSJ, Abbott-Smith), and an optional 4th split inspector pane.</td>
+              <td>Single, Parallel, and Interlinear browse modes with instant hover parsing, 11 offline lexicon tabs (UBS, BDB, LSJ, STEPBible LSJ, Thayer, TBESG/TBESH, Abbott-Smith, Dodson, Strong’s), a live Corpus-Driven SFL Lexical Profile, 1-click Accordance (BDAG/HALOT) / Logos / Logeion / Sefaria deep-links, and an optional 4th split inspector pane.</td>
               <td>Yes</td>
             </tr>
             <tr>
@@ -451,8 +478,13 @@ ${SHARE_SECTION_HTML}
             </tr>
             <tr>
               <td><strong>Manuscripts &amp; Syntax Diagrams</strong></td>
-              <td>CNTR early manuscript collation, MACULA Greek LOWFAT &amp; Hebrew syntax trees, Phrasing/Arcing Studio, and IIIF deep-zoom codex viewer (Vaticanus, Bezae).</td>
-              <td>Trees &amp; collation offline</td>
+              <td>CNTR early manuscript collation, MACULA Greek LOWFAT &amp; Hebrew syntax trees, Phrasing/Arcing Studio, Thematic Graph Studio, and IIIF deep-zoom codex viewer (Vaticanus, Bezae).</td>
+              <td>Trees, graphs &amp; collation offline</td>
+            </tr>
+            <tr>
+              <td><strong>1,518 Translations &amp; 26 Commentaries</strong></td>
+              <td>Edge-cached Free Use Bible API integration adds 1,518 global Bible translations and 26 classic commentaries alongside the 25 bundled <code>.spack</code> packs.</td>
+              <td>Cached offline after first read</td>
             </tr>
           </tbody>
         </table>
@@ -487,7 +519,7 @@ ${SHARE_SECTION_HTML}
       address: 'https://scriptureworks.app/greek-hebrew-exegesis/',
       title: 'Free Greek New Testament, Hebrew Old Testament & Septuagint Exegesis Software | ScriptureWorks',
       description:
-        'Study the Greek New Testament (N1904, SRGNT), Hebrew Old Testament (WLC), and Septuagint (Rahlfs LXX) offline with BDB, LSJ, UBS SDGNT/SDBH, Abbott-Smith, MACULA syntax trees, and CNTR manuscript collation.',
+        'Study the Greek New Testament (N1904, SRGNT), Hebrew Old Testament (WLC), and Septuagint (Rahlfs LXX) offline with 11 lexicons (BDB, LSJ, Thayer, UBS SDGNT/SDBH, STEPBible, Abbott-Smith, Dodson), a Corpus-Driven SFL & Monosemic Lexical Profile, Thematic Graph Studio, MACULA syntax trees, and CNTR manuscript collation.',
       jsonLd: [softwareJsonLd],
       body: `
 <section class="w98-window" aria-labelledby="gh-h1">
@@ -529,9 +561,9 @@ ${SHARE_SECTION_HTML}
           <p><a href="/app/?q=d+lxx">Add LXX Parallel in App →</a></p>
         </article>
         <article class="w98-groupbox white">
-          <h3>5 Classic &amp; Modern Lexicons Offline</h3>
-          <p>Instant side-by-side entries from <strong>UBS SDGNT</strong>, <strong>UBS SDBH</strong>, <strong>Brown-Driver-Briggs (BDB)</strong>, <strong>Liddell-Scott-Jones (LSJ)</strong>, and <strong>Abbott-Smith (1922)</strong>, plus a Semantic Domain Explorer.</p>
-          <p><a href="/features/">View All 19 Scholarly Packs →</a></p>
+          <h3>11 Classic &amp; Modern Lexicons Offline</h3>
+          <p>Instant side-by-side entries from <strong>UBS SDGNT</strong>, <strong>UBS SDBH</strong>, <strong>Brown-Driver-Briggs (BDB)</strong>, <strong>Liddell-Scott-Jones (LSJ)</strong>, <strong>STEPBible Full LSJ</strong>, <strong>Thayer (1889)</strong>, <strong>STEPBible TBESG &amp; TBESH</strong>, <strong>Abbott-Smith (1922)</strong>, <strong>Dodson</strong>, and <strong>OpenScriptures Strong’s Hebrew</strong> — plus 1-click Accordance (BDAG/HALOT), Logos, Logeion &amp; Sefaria bridges.</p>
+          <p><a href="/features/">View All 25 Scholarly Packs →</a></p>
         </article>
         <article class="w98-groupbox white">
           <h3>MACULA Syntax Trees &amp; Discourse</h3>
@@ -542,6 +574,20 @@ ${SHARE_SECTION_HTML}
           <p>Compare early NT witnesses (𝔓45–𝔓75, Sinaiticus א, Vaticanus B, Alexandrinus A, Ephraemi C, Bezae D, Washingtonianus W) and zoom directly into high-resolution IIIF folios.</p>
         </article>
       </div>
+
+      <h2 id="sfl-profile" style="margin-top:20px;">Beyond TDNT Word-Study Fallacies: Corpus-Driven SFL &amp; Monosemic Lexical Profiles</h2>
+      <p>
+        Rather than packing theological concepts into isolated dictionary entries, ScriptureWorks computes a live
+        <strong>Corpus-Driven SFL (Systemic Functional Linguistics) &amp; Monosemic Lexical Profile</strong>
+        for every Greek and Hebrew lemma — inspired by James Barr’s critique of illegitimate totality transfer,
+        Stanley Porter’s register &amp; discourse-level linguistics, and Ryder Wishart’s research on monosemy
+        and lexical networks in the Greek New Testament.
+      </p>
+      <p>
+        Inspect register &amp; genre distribution across the corpus, statistically ranked co-occurring lemmas
+        (collocations), grammatical &amp; transitivity patterns, and launch the interactive
+        <strong>Thematic Graph Studio</strong> to visualize lexical cohesion and semantic chains across any passage.
+      </p>
 
       <div class="btn-row">
         <a class="w98-btn primary" href="/app/?q=.agapaw">⚡ Open Greek &amp; Hebrew Workbench ✦</a>
@@ -600,8 +646,8 @@ ${SHARE_SECTION_HTML}
           <p>Seeded automatically from MACULA syntax trees so you can indent subordinate clauses, label logical relationships (Ground, Purpose, Inference, Contrast), and export crisp SVG slides or Markdown.</p>
         </article>
         <article class="w98-groupbox white">
-          <h3>⛪ 68,993 Church Fathers Quotes</h3>
-          <p>Read Chrysostom, Augustine, Athanasius, Irenaeus, Calvin, Aquinas, and 330+ historic interpreters (AD 50–1300) tied directly to the verse you are studying — all offline.</p>
+          <h3>⛪ 68,993 Church Fathers + 26 Commentaries</h3>
+          <p>Read Chrysostom, Augustine, Athanasius, Irenaeus, and 330+ patristic interpreters (AD 50–1300) offline, alongside 26 cached classic commentaries (Matthew Henry, Calvin, Barnes, Gill, Jamieson-Fausset-Brown &amp; more) and 1,518 global Bible translations.</p>
         </article>
         <article class="w98-groupbox white">
           <h3>🔗 325,259 Ranked Cross-References</h3>
@@ -749,39 +795,41 @@ ${SHARE_SECTION_HTML}
     },
 
     // =========================================================================
-    // 6. FEATURES & 19 PACKS PAGE
+    // 6. FEATURES & 25 PACKS PAGE
     // =========================================================================
     {
       slug: 'features',
       file: 'features/index.html',
       navKey: 'features',
-      windowTitle: 'Scholarly_Packs_19.xls — Complete Feature Matrix & Attributions',
+      windowTitle: 'Scholarly_Packs_25.xls — Complete Feature Matrix & Attributions',
       address: 'https://scriptureworks.app/features/',
-      title: 'All 19 Free Scholarly Bible Packs, Lexicons & Features | ScriptureWorks',
+      title: 'All 25 Free Scholarly Bible Packs, 11 Lexicons & Features | ScriptureWorks',
       description:
-        'Explore every compiled .spack dataset included free in ScriptureWorks: N1904, WLC, LXX, SRGNT, BSB, WEB, KJV, ASV, YLT, UBS SDGNT & SDBH, BDB, LSJ, Abbott-Smith, MACULA syntax trees, CNTR manuscripts, TSK, Church Fathers & TIPNR.',
+        'Explore all 25 compiled .spack datasets included free in ScriptureWorks: N1904, WLC, LXX, SRGNT, BSB, WEB, KJV, ASV, YLT, 11 offline Greek & Hebrew lexicons (UBS, BDB, LSJ, STEPBible, Thayer, Abbott-Smith, Dodson, Strong’s), MACULA syntax trees, CNTR manuscripts, TSK, Church Fathers & TIPNR — plus 1,518 cached Free Use Bible API translations & 26 commentaries.',
       jsonLd: [softwareJsonLd],
       body: `
 <section class="w98-window" aria-labelledby="feat-h1">
   <div class="w98-titlebar">
     <div class="w98-title-left">
       <span aria-hidden="true">📦</span>
-      <span class="w98-title-text">19_Compiled_Spacks.xls — 100% Open &amp; Public-Domain Scholarship</span>
+      <span class="w98-title-text">25_Compiled_Spacks.xls — 100% Open &amp; Public-Domain Scholarship</span>
     </div>
   </div>
   <div class="w98-body">
     <div class="w98-paper">
-      <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Features &amp; 19 Packs</li></ol></nav>
+      <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Features &amp; 25 Packs</li></ol></nav>
       <div class="sticker-row">
-        <span class="pop-sticker lime">19 Offline Packs</span>
-        <span class="pop-sticker cyan">Zstd Binary Format</span>
+        <span class="pop-sticker lime">25 Offline Packs</span>
+        <span class="pop-sticker cyan">11 Offline Lexicons</span>
+        <span class="pop-sticker pink">1,518 Cached Bibles</span>
         <span class="pop-sticker lavender">Open Licenses</span>
       </div>
-      <h1 id="feat-h1">Everything Inside ScriptureWorks (19 Offline Packs)</h1>
+      <h1 id="feat-h1">Everything Inside ScriptureWorks (25 Offline Packs + Free Bible API)</h1>
       <p class="lead">
-        Every text, lexicon, syntax tree, apparatus, and commentary inside ScriptureWorks is compiled
-        into a compact binary <code>.spack</code> format indexed with RoaringBitmaps — giving you
-        sub-millisecond search across ~58 MB total, completely offline.
+        Every primary text, lexicon, syntax tree, apparatus, and patristic catena inside ScriptureWorks is
+        compiled into a compact binary <code>.spack</code> format indexed with RoaringBitmaps — giving you
+        sub-millisecond search across <strong>25 packs (~60 MB total)</strong> completely offline, augmented by
+        <strong>1,518 edge-cached translations &amp; 26 commentaries</strong> from the Free Use Bible API.
       </p>
 
       <div class="table-wrap">
@@ -810,7 +858,7 @@ ${SHARE_SECTION_HTML}
       </div>
 
       <div class="btn-row">
-        <a class="w98-btn primary" href="/app/">⚡ Explore All 19 Packs Live ✦</a>
+        <a class="w98-btn primary" href="/app/">⚡ Explore All 25 Packs Live ✦</a>
         <a class="w98-btn" href="${GITHUB_URL}/blob/main/ATTRIBUTIONS.md" target="_blank" rel="noopener noreferrer">📜 Full ATTRIBUTIONS.md</a>
       </div>
     </div>
@@ -853,15 +901,16 @@ ${SHARE_SECTION_HTML}
       </div>
       <h1 id="dl-h1">Get ScriptureWorks — Free Forever</h1>
       <p class="lead">
-        Run ScriptureWorks instantly in your browser (caches all 19 packs for offline study) or install
+        Run ScriptureWorks instantly in your browser (caches all 25 packs for offline study) or install
         the native Rust desktop application for <strong>Windows</strong> or <strong>macOS</strong> with
-        multi-window pop-outs and native menu shortcuts.
+        multi-window pop-outs, native menu shortcuts, and <strong>Ed25519-signed automatic live updates</strong>
+        (choose <em>Update</em> or <em>Ignore</em> whenever new features ship — no manual reinstalls).
       </p>
 
       <div class="card-grid">
         <article class="w98-groupbox white">
           <h3>⚡ Instant Web App (Offline PWA)</h3>
-          <p>Works on Windows, macOS, Linux, iPad &amp; Chromebook. Opens in under a second and caches all 19 scholarly packs locally in your browser’s OPFS storage.</p>
+          <p>Works on Windows, macOS, Linux, iPad &amp; Chromebook. Opens in under a second and caches all 25 scholarly packs locally in your browser’s OPFS storage.</p>
           <div class="btn-row">
             <a class="w98-btn primary sm" href="/app/">Launch Web App ✦</a>
           </div>
@@ -953,9 +1002,10 @@ ${SHARE_SECTION_HTML}
 
       <h2>2. Optional Network Requests</h2>
       <ul>
-        <li><strong>Web App:</strong> Fetches static application assets and open-licensed <code>.spack</code> packs from <code>scriptureworks.app</code> so they can be cached locally for offline use.</li>
+        <li><strong>Web App &amp; Live Updates:</strong> Fetches static application assets, open-licensed <code>.spack</code> packs, and Ed25519-signed update manifests from <code>scriptureworks.app</code> so the app stays current and works offline. No user identifiers or tracking cookies are sent.</li>
+        <li><strong>Free Use Bible API Cache:</strong> When you browse optional translations or commentaries beyond the 25 bundled offline packs, ScriptureWorks fetches them through our privacy-preserving edge cache at <code>scriptureworks.app/api/freebible/</code> and stores them locally on your device for offline re-reading.</li>
         <li><strong>IIIF Manuscript Deep-Zoom Viewer:</strong> When you explicitly open high-resolution manuscript images (e.g., Codex Vaticanus via DigiVatLib or Codex Bezae via Cambridge Digital Library), your device requests those public IIIF image tiles directly from the hosting library.</li>
-        <li><strong>Outbound Share / Review Links:</strong> Clicking an optional share link (X, LinkedIn, Facebook, Email, GitHub, or App Store) opens that external destination in your browser.</li>
+        <li><strong>Outbound Share / Lexicon Deep-Links:</strong> Clicking an optional share link or external lexicon bridge (Accordance, Logos, Logeion, Sefaria, X, LinkedIn, GitHub, or App Store) opens that external destination in your browser or local app.</li>
       </ul>
 
       <h2>3. Children’s Privacy</h2>
@@ -1017,7 +1067,11 @@ ${SHARE_SECTION_HTML}
       <div class="faq-list">
         <details class="w98-faq" name="sup-faq" open>
           <summary>How do I make the Web App work 100% offline?</summary>
-          <div class="faq-answer">Open <a href="/app/">scriptureworks.app/app/</a> once while online and wait a few seconds until the bottom status bar shows all 19/19 packs ready. ScriptureWorks caches both the Rust WASM engine and every <code>.spack</code> file locally in your browser’s OPFS and Service Worker storage. You can also click “Install App” / “Add to Dock” in Chrome, Edge, or Safari.</div>
+          <div class="faq-answer">Open <a href="/app/">scriptureworks.app/app/</a> once while online and wait a few seconds until the bottom status bar shows all 25/25 packs ready. ScriptureWorks caches both the Rust WASM engine and every <code>.spack</code> file locally in your browser’s OPFS and Service Worker storage (along with any Free Use Bible API chapters you view). You can also click “Install App” / “Add to Dock” in Chrome, Edge, or Safari.</div>
+        </details>
+        <details class="w98-faq" name="sup-faq">
+          <summary>How do automatic live updates work?</summary>
+          <div class="faq-answer">Both the desktop app (macOS &amp; Windows) and the web app automatically check for cryptographically signed (Ed25519) updates from <code>scriptureworks.app/updates/manifest.json</code>. Whenever a new release is ready, a non-intrusive <strong>Update Ready</strong> bar lets you click <strong>Update</strong> to apply it immediately or <strong>Ignore</strong> to dismiss that version until a newer release arrives.</div>
         </details>
         <details class="w98-faq" name="sup-faq">
           <summary>How do I inspect a Greek or Hebrew word without losing focus when moving the mouse?</summary>

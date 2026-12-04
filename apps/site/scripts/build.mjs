@@ -48,7 +48,7 @@ function renderLayout(page, allPages) {
     { key: 'exegesis', href: '/greek-hebrew-exegesis/', label: '<u>G</u>reek & Hebrew' },
     { key: 'sermon', href: '/sermon-prep-tools/', label: '<u>S</u>ermon Prep' },
     { key: 'guide', href: '/command-line-guide/', label: '<u>C</u>ommand Line' },
-    { key: 'features', href: '/features/', label: '<u>1</u>9 Packs' },
+    { key: 'features', href: '/features/', label: '<u>2</u>5 Packs' },
     { key: 'download', href: '/download/', label: '<u>D</u>ownload' },
     { key: 'support', href: '/support/', label: 'He<u>l</u>p' },
   ];
@@ -281,10 +281,10 @@ function generateOgSvg() {
   <!-- Headline -->
   <text x="116" y="254" fill="#000080" font-family="Tahoma, sans-serif" font-size="56" font-weight="800">Remember BibleWorks?</text>
   <text x="116" y="316" fill="#111111" font-family="Tahoma, sans-serif" font-size="38" font-weight="700">Meet ScriptureWorks. ✦</text>
-  <text x="116" y="366" fill="#333333" font-family="Tahoma, sans-serif" font-size="24">Greek NT · Hebrew OT · Septuagint LXX · BDB · LSJ · UBS Lexicons · Syntax Trees</text>
+  <text x="116" y="366" fill="#333333" font-family="Tahoma, sans-serif" font-size="22">Greek NT · Hebrew OT · LXX · 11 Lexicons · SFL Lexical Profile · 1,518 Bibles</text>
   <!-- Dark Command Bar Preview -->
   <rect x="116" y="400" width="960" height="58" fill="#101424" stroke="#000" stroke-width="2"/>
-  <text x="138" y="437" fill="#dcff4a" font-family="Courier New, monospace" font-size="24" font-weight="700">&gt; .pisteuw@vpa*   |   19 Offline Packs · 0.2ms Rust Engine</text>
+  <text x="138" y="437" fill="#dcff4a" font-family="Courier New, monospace" font-size="24" font-weight="700">&gt; .pisteuw@vpa*   |   25 Offline Packs · 0.2ms Rust Engine</text>
   <!-- Footer -->
   <text x="116" y="508" fill="#000080" font-family="Tahoma, sans-serif" font-size="24" font-weight="700">scriptureworks.app</text>
   <text x="1076" y="508" text-anchor="end" fill="#4a4a4a" font-family="Tahoma, sans-serif" font-size="20">macOS · Windows · Web App · by ryderwishart.com</text>
@@ -406,13 +406,21 @@ Sitemap: ${SITE_URL}/sitemap.xml
 - Source Code (MIT License): ${GITHUB_URL}
 - Contact: ${SUPPORT_EMAIL}
 
+## Highlights
+- 25 compiled offline .spack scholarly datasets (~60 MB total) indexed with Rust RoaringBitmaps
+- 11 offline Greek & Hebrew lexicons (BDB, LSJ, STEPBible LSJ, Thayer, UBS SDGNT/SDBH, STEPBible TBESG/TBESH, Abbott-Smith, Dodson, OpenScriptures Strong's)
+- Corpus-Driven SFL & Monosemic Lexical Profile + Interactive Thematic Graph Studio (Barr / Porter / Wishart linguistics)
+- 1,518 edge-cached Free Use Bible API translations & 26 classic commentaries alongside 68,993 Church Fathers quotes
+- 1-click Accordance (BDAG/HALOT), Logos, Logeion & Sefaria deep-links
+- Ed25519-signed automatic live updates with instant Update / Ignore controls
+
 ## Key Pages
 - Home: ${SITE_URL}/
 - BibleWorks Alternative & Tribute: ${SITE_URL}/bibleworks-alternative/
 - Greek NT, Hebrew OT & Septuagint Exegesis: ${SITE_URL}/greek-hebrew-exegesis/
 - Sermon Prep & Pastor Study Tools: ${SITE_URL}/sermon-prep-tools/
 - BibleWorks Command Line Cheat Sheet: ${SITE_URL}/command-line-guide/
-- All 19 Offline Scholarly Packs: ${SITE_URL}/features/
+- All 25 Offline Scholarly Packs: ${SITE_URL}/features/
 - Privacy Policy (Zero Telemetry): ${SITE_URL}/privacy/
 - Support & FAQ: ${SITE_URL}/support/
 `;

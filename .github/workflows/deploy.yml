@@ -24,6 +24,15 @@ on:
         required: false
         default: false
         type: boolean
+      trigger_desktop_release:
+        description: Force-trigger macOS + Windows desktop GitHub Release build after deploy.
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: write
 
 concurrency:
   group: deploy-scriptureworks-production
@@ -36,6 +45,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -125,3 +136,36 @@ jobs:
             exit 1
           fi
           npx -y wrangler deploy
+
+      - name: Trigger desktop GitHub Release (macOS + Windows) when native/version changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UI_VERSION: ${{ steps.meta.outputs.ui_version }}
+          FORCE_RELEASE: ${{ inputs.trigger_desktop_release }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          DESKTOP_VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("apps/desktop/src-tauri/tauri.conf.json","utf8")).version)')
+          TAG="v${UI_VERSION}"
+          SHOULD_RELEASE="false"
+          REASON=""
+
+          if [ "$FORCE_RELEASE" = "true" ]; then
+            SHOULD_RELEASE="true"
+            REASON="manual trigger_desktop_release=true"
+          elif ! gh release view "v${DESKTOP_VERSION}" >/dev/null 2>&1; then
+            SHOULD_RELEASE="true"
+            TAG="v${DESKTOP_VERSION}"
+            REASON="no GitHub Release exists yet for desktop version v${DESKTOP_VERSION}"
+          elif [ "$EVENT_NAME" = "push" ] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(crates/|apps/desktop/|Cargo\.toml|Cargo\.lock)'; then
+              SHOULD_RELEASE="true"
+              REASON="native Rust or desktop app files changed in this push"
+            fi
+          fi
+
+          if [ "$SHOULD_RELEASE" = "true" ]; then
+            echo "Triggering release-desktop.yml for ${TAG} (${REASON})..."
+            gh workflow run release-desktop.yml --ref main -f platform=all -f release_tag="${TAG}"
+          else
+            echo "Skipping desktop installer rebuild (no native changes and v${DESKTOP_VERSION} release exists; desktop users receive v${UI_VERSION} automatically via signed live OTA update)."
+          fi
