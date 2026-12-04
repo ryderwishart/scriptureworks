@@ -299,6 +299,12 @@ function main() {
   if (!fs.existsSync(webDist)) {
     throw new Error(`Missing built web app at ${webDist}. Run npm run build:web first.`);
   }
+  const webIndexHtml = fs.readFileSync(path.join(webDist, 'index.html'), 'utf8');
+  if (!webIndexHtml.includes('/app/assets/')) {
+    throw new Error(
+      `apps/web/dist/index.html was not built with VITE_BASE_PATH=/app/. Run "npm run build" in apps/site.`
+    );
+  }
   const appOutDir = path.join(outDir, 'app');
   copyDir(webDist, appOutDir);
 

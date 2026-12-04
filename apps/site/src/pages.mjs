@@ -864,7 +864,7 @@ ${SHARE_SECTION_HTML}
           <div class="btn-row">
             <a class="w98-btn primary sm" href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">Download macOS DMG</a>
           </div>
-          <p style="font-size:12px;color:#4a4a4a;margin-top:8px;">Mac App Store listing submitting now — check back here or follow <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</p>
+          <p style="font-size:12px;color:#4a4a4a;margin-top:8px;">Mac App Store release is currently in Apple review — grab the Developer-ID-signed macOS DMG right now or follow <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</p>
         </article>
 
         <article class="w98-groupbox white">

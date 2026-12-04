@@ -1,14 +1,25 @@
 {
   "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
   "name": "scriptureworks",
+  "account_id": "ca209bbdc691c381c717447e4cb2c93c",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  "routes": [
+    {
+      "pattern": "scriptureworks.app",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.scriptureworks.app",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none",
-    "run_worker_first": ["/app", "/app/*", "/packs/*", "/sw.js"]
+    "run_worker_first": true
   },
   "observability": {
     "enabled": true

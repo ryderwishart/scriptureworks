@@ -6,6 +6,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    // Canonical apex domain redirect: www.scriptureworks.app -> scriptureworks.app
+    if (url.hostname === 'www.scriptureworks.app') {
+      url.hostname = 'scriptureworks.app';
+      return Response.redirect(url.toString(), 301);
+    }
+
     // Canonical redirect: /app -> /app/
     if (url.pathname === '/app') {
       url.pathname = '/app/';
