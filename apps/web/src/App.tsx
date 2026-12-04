@@ -3,11 +3,13 @@ import {
   BookCopy,
   Bookmark,
   ChevronDown,
+  CloudDownload,
   Columns2,
   Columns3,
   Feather,
   FileText,
   GitCompare,
+  Globe,
   GraduationCap,
   History,
   Layers,
@@ -19,6 +21,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   ScrollText,
   Search,
   Share2,
@@ -57,6 +60,24 @@ import {
   type LoadProgress,
 } from './worker/client';
 import {
+  applyUpdateAndRestart,
+  checkForUpdates,
+  confirmOtaBoot,
+  dismissUpdateBanner,
+  getUpdateState,
+  startLiveUpdateMonitor,
+  subscribeUpdateState,
+} from './worker/updaterClient';
+import {
+  fetchFreeTranslationParallelVerses,
+  loadPinnedCommentaryIds,
+  loadPinnedFreeTranslations,
+  savePinnedCommentaryIds,
+  savePinnedFreeTranslations,
+  type FreeBibleFootnote,
+  type PinnedFreeTranslation,
+} from './worker/freeBibleApi';
+import {
   chaptersInBook,
   packVerseId,
   unpackVerseId,
@@ -77,6 +98,7 @@ import {
   type SynopsisPericope,
   type TokenAnalysis,
   type TokenView,
+  type UpdateStatus,
   type UserTranslationStore,
   type UserTranslationVerse,
   type VerseHubData,
@@ -197,6 +219,15 @@ export function App() {
 
   const [chapterView, setChapterView] = createSignal<ChapterView | null>(null);
   const [parallelVerses, setParallelVerses] = createSignal<VerseView[]>([]);
+  const [pinnedFreeTranslations, setPinnedFreeTranslations] = createSignal<PinnedFreeTranslation[]>(
+    loadPinnedFreeTranslations()
+  );
+  const [pinnedCommentaryIds, setPinnedCommentaryIds] = createSignal<string[]>(
+    loadPinnedCommentaryIds()
+  );
+  const [freeParallelVerses, setFreeParallelVerses] = createSignal<
+    (VerseView & { fromCache: boolean; freeApiId: string; footnotes: FreeBibleFootnote[] })[]
+  >([]);
   const [verseHub, setVerseHub] = createSignal<VerseHubData | null>(null);
   const [verseSyntax, setVerseSyntax] = createSignal<VerseSyntax | null>(null);
   const [verseCollation, setVerseCollation] = createSignal<CollationWitnessView[]>([]);
@@ -302,6 +333,8 @@ export function App() {
   const [col4Tab, setCol4Tab] = createSignal<AnalysisTab>('use');
 
   const [ctxToken, setCtxToken] = createSignal<{ packCode: string; token: TokenView; verseText: string } | null>(null);
+  const [updateState, setUpdateState] = createSignal<UpdateStatus | null>(null);
+  const [restartingUpdate, setRestartingUpdate] = createSignal(false);
 
   let cmdInputRef: HTMLInputElement | undefined;
   let menuAnchorRef: HTMLSpanElement | undefined;
@@ -329,11 +362,20 @@ export function App() {
 
     let unlistenMenu: (() => void) | null = null;
     let unlistenSync: (() => void) | null = null;
+    let unlistenUpdates: (() => void) | null = null;
+    let stopUpdateMonitor: (() => void) | null = null;
     if (popoutKind) {
       void subscribeVerseSync((vid) => setActiveVerseId(vid)).then((fn) => {
         unlistenSync = fn;
       });
     } else {
+      void getUpdateState()
+        .then((st) => setUpdateState(st))
+        .catch(() => {});
+      void subscribeUpdateState((st) => setUpdateState(st)).then((fn) => {
+        unlistenUpdates = fn;
+      });
+      stopUpdateMonitor = startLiveUpdateMonitor((st) => setUpdateState(st));
       void subscribeMenuEvents((action) => {
         if (action === 'focus-cmd') {
           cmdInputRef?.focus();
@@ -342,6 +384,9 @@ export function App() {
           toggleColorScheme();
         } else if (action === 'font-scale') {
           cycleFontScale();
+        } else if (action === 'updates') {
+          setActiveModal('updates');
+          void checkForUpdates(true).then(setUpdateState).catch(() => {});
         } else if (action === 'popout-manuscripts') {
           void engineClient.openDetachedWindow('manuscripts', activeVerseId());
         } else if (action === 'popout-syntax') {
@@ -422,6 +467,8 @@ export function App() {
       window.removeEventListener('pointerdown', onPointerDownGlobal);
       unlistenMenu?.();
       unlistenSync?.();
+      unlistenUpdates?.();
+      stopUpdateMonitor?.();
     });
 
     try {
@@ -453,6 +500,13 @@ export function App() {
       });
 
       setStatusMsg(`Core ready in ${initData.bootMs}ms · Hover any word to inspect`);
+
+      // Confirm healthy OTA UI boot to cancel rollback watchdog
+      if (!popoutKind && isTauriDesktop()) {
+        void confirmOtaBoot().then((st) => {
+          if (st) setUpdateState(st);
+        });
+      }
 
       // Hydrate user's personal translation from Desktop Markdown Vault if present
       if (isTauriDesktop()) {
@@ -754,6 +808,43 @@ export function App() {
       return [...prev, code];
     });
   }
+
+  function toggleFreeTranslation(tr: PinnedFreeTranslation) {
+    setPinnedFreeTranslations((prev) => {
+      const exists = prev.some((x) => x.id === tr.id);
+      const next = exists ? prev.filter((x) => x.id !== tr.id) : [...prev, tr];
+      savePinnedFreeTranslations(next);
+      return next;
+    });
+  }
+
+  function toggleFreeCommentary(id: string) {
+    setPinnedCommentaryIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      savePinnedCommentaryIds(next);
+      return next;
+    });
+  }
+
+  let freeApiGen = 0;
+  createEffect(() => {
+    if (!ready()) return;
+    const pinned = pinnedFreeTranslations();
+    const vid = activeVerseId();
+    const { book, chapter, verse } = unpackVerseId(vid);
+    const meta = books().find((b) => b.id === book);
+    if (!meta || pinned.length === 0) {
+      setFreeParallelVerses([]);
+      return;
+    }
+    const gen = ++freeApiGen;
+    void fetchFreeTranslationParallelVerses(pinned, meta.usfm, meta.name, chapter, verse, vid).then(
+      (rows) => {
+        if (gen === freeApiGen) setFreeParallelVerses(rows);
+      }
+    );
+  });
 
   let acGen = 0;
   function handleSmartInput(val: string) {
@@ -1136,6 +1227,25 @@ export function App() {
                   </div>
 
                   <div class="dropdown-divider" />
+                  <button
+                    type="button"
+                    class="dropdown-item"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setActiveModal('library');
+                    }}
+                  >
+                    <span class="dropdown-item-head">
+                      <Globe size={13} /> Free Bible Library (1,518+)
+                    </span>
+                    <span class="dropdown-item-desc">
+                      {pinnedFreeTranslations().length > 0
+                        ? `${pinnedFreeTranslations().length} pinned · cached offline`
+                        : 'Add LEB, Brenton LXX, JPS, Geneva & more'}
+                    </span>
+                  </button>
+
+                  <div class="dropdown-divider" />
                   <div class="dropdown-section-label">Text Display</div>
                   <div class="popover-toggle-list">
                     <label class="popover-toggle-row">
@@ -1175,6 +1285,62 @@ export function App() {
               </Show>
             </div>
 
+            {/* LIVE UPDATE PILL (Downloading progress or Ready -> Restart) */}
+            <Show when={updateState()?.status === 'downloading' && !updateState()?.dismissed}>
+              <button
+                type="button"
+                class="update-pill is-downloading"
+                onClick={() => setActiveModal('updates')}
+                title={updateState()?.detail || 'Downloading update in background…'}
+              >
+                <CloudDownload size={12} />
+                <span class="tabular-nums">
+                  Updating{updateState()!.progressPct > 0 ? ` ${updateState()!.progressPct}%` : '…'}
+                </span>
+              </button>
+            </Show>
+            <Show when={updateState()?.status === 'ready' && !updateState()?.dismissed}>
+              <div class="update-pill is-ready" role="status">
+                <button
+                  type="button"
+                  class="update-pill-info"
+                  onClick={() => setActiveModal('updates')}
+                  title={updateState()?.notes || 'View update details'}
+                >
+                  <span class="update-ready-dot" aria-hidden="true" />
+                  <span>
+                    {updateState()?.targetVersion
+                      ? `Update ${updateState()!.targetVersion}`
+                      : 'Update ready'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="update-pill-restart"
+                  disabled={restartingUpdate()}
+                  onClick={() => {
+                    setRestartingUpdate(true);
+                    void applyUpdateAndRestart().catch((err) => {
+                      setRestartingUpdate(false);
+                      setStatusMsg(err instanceof Error ? err.message : String(err));
+                    });
+                  }}
+                >
+                  <RefreshCw size={11} class={restartingUpdate() ? 'spin' : ''} />
+                  {restartingUpdate() ? 'Restarting…' : isTauriDesktop() ? 'Restart' : 'Reload'}
+                </button>
+                <button
+                  type="button"
+                  class="update-pill-close"
+                  aria-label="Ignore this update"
+                  title="Ignore this version until a newer release"
+                  onClick={() => void dismissUpdateBanner(updateState()?.targetVersion).then(setUpdateState)}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            </Show>
+
             {/* STUDY TOOLS POPOVER */}
             <div class="popover-anchor">
               <button
@@ -1197,9 +1363,17 @@ export function App() {
                     <span class="dropdown-item-head"><SplitSquareVertical size={13} /> Phrasing &amp; Arcing Studio</span>
                     <span class="dropdown-item-desc">Indent clauses &amp; export SVG slides</span>
                   </button>
+                  <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('thematics'); }}>
+                    <span class="dropdown-item-head"><Network size={13} /> Thematic Formations Graph</span>
+                    <span class="dropdown-item-desc">Bible-wide SFL networks, glosses &amp; distributional DAG</span>
+                  </button>
                   <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('atlas'); }}>
                     <span class="dropdown-item-head"><MapPin size={13} /> Biblical Atlas</span>
                     <span class="dropdown-item-desc">Offline map linked to passage places</span>
+                  </button>
+                  <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('library'); }}>
+                    <span class="dropdown-item-head"><Globe size={13} /> Free Bible Library (1,518+)</span>
+                    <span class="dropdown-item-desc">1,518 translations &amp; 26 commentaries, cached offline</span>
                   </button>
                   <div class="dropdown-divider" />
                   <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('gse'); }}>
@@ -1230,6 +1404,22 @@ export function App() {
                   <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('perf'); }}>
                     <span class="dropdown-item-head"><Zap size={13} /> Performance &amp; Packs</span>
                     <span class="dropdown-item-desc">Live timings &amp; open licenses</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="dropdown-item"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setActiveModal('updates');
+                    }}
+                  >
+                    <span class="dropdown-item-head">
+                      <CloudDownload size={13} /> Live Updates
+                      <Show when={updateState()?.status === 'ready'}>
+                        <Badge variant="accent">Ready</Badge>
+                      </Show>
+                    </span>
+                    <span class="dropdown-item-desc">Over-the-air UI, packs &amp; version status</span>
                   </button>
                   <div class="dropdown-divider" />
                   <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('share'); }}>
@@ -1635,6 +1825,31 @@ export function App() {
                       );
                     }}
                   </For>
+                  <For each={freeParallelVerses()}>
+                    {(fv) => (
+                      <div class="parallel-card">
+                        <div class="parallel-card-head">
+                          <div style={{ display: 'flex', 'align-items': 'center', gap: '7px' }}>
+                            <Badge variant="accent">{fv.pack_code}</Badge>
+                            <span class="result-ref">{fv.reference}</span>
+                          </div>
+                          <span class="pane-meta">
+                            {fv.fromCache ? 'Free Bible API · Cached Offline' : 'Free Bible API · Cached'}
+                          </span>
+                        </div>
+                        <div class="text-eng" style={{ direction: fv.is_rtl ? 'rtl' : 'ltr' }}>
+                          {fv.plain_text}
+                        </div>
+                        <Show when={fv.footnotes.length > 0}>
+                          <div class="fbl-footnotes">
+                            <For each={fv.footnotes.slice(0, 3)}>
+                              {(fn) => <div class="pane-meta">• {fn.text}</div>}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
                 </div>
               </Show>
 
@@ -1726,6 +1941,8 @@ export function App() {
             analysis={analysis()}
             activeVerseId={activeVerseId()}
             parallelVerses={parallelVerses()}
+            freeParallelVerses={freeParallelVerses()}
+            pinnedCommentaryIds={pinnedCommentaryIds()}
             verseHub={verseHub()}
             verseSyntax={verseSyntax()}
             verseCollation={verseCollation()}
@@ -1742,6 +1959,8 @@ export function App() {
             onOpenReport={() => setActiveModal('report')}
             onOpenManuscripts={() => setActiveModal('manuscripts')}
             onOpenPhrasing={() => setActiveModal('phrasing')}
+            onOpenThematics={() => setActiveModal('thematics')}
+            onOpenLibrary={() => setActiveModal('library')}
           />
 
           {/* COL 4: SPLIT ANALYSIS WINDOW */}
@@ -1753,6 +1972,8 @@ export function App() {
               analysis={analysis()}
               activeVerseId={activeVerseId()}
               parallelVerses={parallelVerses()}
+              freeParallelVerses={freeParallelVerses()}
+              pinnedCommentaryIds={pinnedCommentaryIds()}
               verseHub={verseHub()}
               verseSyntax={verseSyntax()}
               verseCollation={verseCollation()}
@@ -1768,6 +1989,8 @@ export function App() {
               onOpenReport={() => setActiveModal('report')}
               onOpenManuscripts={() => setActiveModal('manuscripts')}
               onOpenPhrasing={() => setActiveModal('phrasing')}
+              onOpenThematics={() => setActiveModal('thematics')}
+              onOpenLibrary={() => setActiveModal('library')}
             />
           </Show>
         </main>
@@ -1800,6 +2023,29 @@ export function App() {
               <Zap size={11} /> {allManifests().length}/{Math.max(allManifests().length, 7 + bgTotal())} packs ·{' '}
               {perfLog()[0] ? `${perfLog()[0].op} ${perfLog()[0].ms.toFixed(2)}ms` : `boot ${bootMs()}ms`}
             </button>
+            <Show when={updateState()}>
+              {(u) => (
+                <button
+                  type="button"
+                  class={`example-chip tabular-nums ${u().status === 'ready' ? 'update-status-chip' : ''}`}
+                  onClick={() => setActiveModal('updates')}
+                  title="Live updates & version info"
+                >
+                  <Show
+                    when={u().status === 'ready'}
+                    fallback={
+                      <>
+                        v{u().currentUiVersion}
+                        {u().usingOtaUi ? ' · OTA' : ''}
+                      </>
+                    }
+                  >
+                    <span class="update-ready-dot" aria-hidden="true" />
+                    Update ready · Restart
+                  </Show>
+                </button>
+              )}
+            </Show>
             <span>
               {isTauriDesktop() ? 'Native Rust · ' : ''}Free &amp; MIT Open Source · by{' '}
               <a
@@ -1814,8 +2060,67 @@ export function App() {
           </div>
         </footer>
 
+        {/* LIVE UPDATE TOAST (Immediate prompt with Update Now / Ignore) */}
+        <Show when={updateState()?.status === 'ready' && !updateState()?.dismissed ? updateState() : null}>
+          {(u) => (
+            <aside class="review-nudge-card" role="status" aria-label="Software update ready">
+              <div class="review-nudge-head">
+                <span class="review-nudge-title">
+                  <Sparkles size={13} /> Update Ready ({u().targetVersion ?? 'New version'})
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost"
+                  aria-label="Ignore this update"
+                  onClick={() => void dismissUpdateBanner(u().targetVersion).then(setUpdateState)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              <p class="review-nudge-copy">
+                {u().notes || 'A new version of ScriptureWorks is downloaded and ready to apply.'}
+              </p>
+              <div class="review-nudge-actions">
+                <button
+                  type="button"
+                  class="btn btn-xs btn-primary"
+                  disabled={restartingUpdate()}
+                  onClick={() => {
+                    setRestartingUpdate(true);
+                    void applyUpdateAndRestart().catch((err) => {
+                      setRestartingUpdate(false);
+                      setStatusMsg(err instanceof Error ? err.message : String(err));
+                    });
+                  }}
+                >
+                  <RefreshCw size={11} class={restartingUpdate() ? 'spin' : ''} />
+                  {restartingUpdate()
+                    ? 'Updating…'
+                    : isTauriDesktop()
+                      ? 'Update & Restart'
+                      : 'Update & Reload'}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs"
+                  onClick={() => void dismissUpdateBanner(u().targetVersion).then(setUpdateState)}
+                >
+                  Ignore
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost"
+                  onClick={() => setActiveModal('updates')}
+                >
+                  Details
+                </button>
+              </div>
+            </aside>
+          )}
+        </Show>
+
         <ReviewNudgeBanner
-          visible={showReviewNudge()}
+          visible={showReviewNudge() && !(updateState()?.status === 'ready' && !updateState()?.dismissed)}
           onOpenShare={() => {
             setShowReviewNudge(false);
             setActiveModal('share');
@@ -1974,6 +2279,12 @@ export function App() {
           checkedHits={checkedHits()}
           perfLog={perfLog()}
           bootMs={bootMs()}
+          updateState={updateState()}
+          onUpdateStateChange={setUpdateState}
+          pinnedFreeTranslations={pinnedFreeTranslations()}
+          onToggleFreeTranslation={toggleFreeTranslation}
+          pinnedCommentaryIds={pinnedCommentaryIds()}
+          onToggleCommentary={toggleFreeCommentary}
           onApplySearchResult={(res) => {
             batch(() => {
               setSearchResult(res);

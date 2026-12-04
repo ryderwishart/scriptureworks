@@ -7,12 +7,16 @@ pub mod nl;
 pub mod normalize;
 pub mod pack;
 pub mod query;
+pub mod thematic;
 pub mod tools;
 
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::{diff_verse_words, inspect_token, DiffSpan, TokenAnalysis};
+use crate::analysis::{
+    compute_lexical_profile, diff_verse_words, inspect_token, CorpusLexicalProfile, DiffSpan,
+    TokenAnalysis,
+};
 use crate::canon::{book_name, VerseId, BOOKS};
 use crate::gse::{execute_gse, gse_presets, GsePreset, GseQuery};
 use crate::normalize::strip_hebrew_cantillation;
@@ -21,6 +25,10 @@ use crate::pack::{
     LexiconEntry, LexiconPack, PackError, PackManifest, SyntaxPack, TextPack, VerseSyntax,
 };
 use crate::query::{execute_search, parse_command_line, CommandAction, SearchResult};
+use crate::thematic::{
+    compute_distributional_neighbors, extract_thematic_graph, DistributionalNeighbors,
+    ThematicFormationGraph,
+};
 use crate::tools::{
     build_variant_report, combine_verse_lists, combine_word_lists, extract_word_list,
     find_related_verses, synopsis_catalog, RelatedVerse, SetOp, SynopsisPericope, VariantReport,
@@ -700,6 +708,115 @@ impl Engine {
             .filter_map(|c| self.lexicons.get(c))
             .collect();
         inspect_token(pack, token_id, &lex_refs, max_occurrences)
+    }
+
+    pub fn lexical_profile(
+        &self,
+        version_code: &str,
+        token_id: u32,
+    ) -> Option<CorpusLexicalProfile> {
+        let pack = self.packs.get(&version_code.to_ascii_uppercase())?;
+        let lex_refs: Vec<&LexiconPack> = self
+            .lexicon_order
+            .iter()
+            .filter_map(|c| self.lexicons.get(c))
+            .collect();
+        compute_lexical_profile(pack, token_id, &lex_refs)
+    }
+
+    pub fn distributional_neighbors(
+        &self,
+        version_code: &str,
+        token_id: u32,
+        limit: usize,
+    ) -> Option<DistributionalNeighbors> {
+        let pack = self.packs.get(&version_code.to_ascii_uppercase())?;
+        compute_distributional_neighbors(pack, token_id, limit)
+    }
+
+    pub fn thematic_graph(
+        &self,
+        version_code: &str,
+        scope: &str,
+        anchor_verse_id: VerseId,
+        explicit_verse_ids: Option<&[u32]>,
+        max_nodes: usize,
+    ) -> Option<ThematicFormationGraph> {
+        let requested = version_code.to_ascii_uppercase();
+        let is_nt = anchor_verse_id.book() >= 40;
+        // Prefer original-language morphological pack matching testament when an English pack is active
+        let pack = self
+            .packs
+            .get(&requested)
+            .filter(|p| {
+                p.data.manifest.has_morphology && p.verse_lookup.contains_key(&anchor_verse_id)
+            })
+            .or_else(|| {
+                let preferred = if is_nt {
+                    ["N1904", "SRGNT", "LXX"]
+                } else {
+                    ["WLC", "LXX", "N1904"]
+                };
+                preferred
+                    .iter()
+                    .find_map(|c| self.packs.get(*c).filter(|p| p.verse_lookup.contains_key(&anchor_verse_id)))
+            })
+            .or_else(|| self.packs.get(&requested))
+            .or_else(|| self.packs.values().next())?;
+
+        let verse_ids: Vec<u32> = match scope {
+            "verse" => vec![anchor_verse_id.raw()],
+            "pericope" => {
+                let mut vids: Vec<u32> = Vec::new();
+                if let Some(&vidx) = pack.verse_lookup.get(&anchor_verse_id) {
+                    let center = vidx as usize;
+                    let book = anchor_verse_id.book();
+                    let start = center.saturating_sub(5);
+                    let end = (center + 5).min(pack.data.verses.len().saturating_sub(1));
+                    for idx in start..=end {
+                        let vid = pack.data.verses[idx].verse_id;
+                        if vid.book() == book {
+                            vids.push(vid.raw());
+                        }
+                    }
+                }
+                if vids.is_empty() {
+                    vids.push(anchor_verse_id.raw());
+                }
+                vids
+            }
+            "chapter" => {
+                if let Some(idxs) = pack
+                    .chapter_verses
+                    .get(&(anchor_verse_id.book(), anchor_verse_id.chapter()))
+                {
+                    idxs.iter()
+                        .map(|&i| pack.data.verses[i as usize].verse_id.raw())
+                        .collect()
+                } else {
+                    vec![anchor_verse_id.raw()]
+                }
+            }
+            "book" => {
+                if let Some(bm) = pack.book_verses.get(&anchor_verse_id.book()) {
+                    bm.iter().collect()
+                } else {
+                    vec![anchor_verse_id.raw()]
+                }
+            }
+            "verses" => explicit_verse_ids
+                .map(|slice| slice.iter().copied().take(250).collect())
+                .filter(|v: &Vec<u32>| !v.is_empty())
+                .unwrap_or_else(|| vec![anchor_verse_id.raw()]),
+            _ => vec![anchor_verse_id.raw()],
+        };
+
+        Some(extract_thematic_graph(
+            pack,
+            self.syntax.as_ref(),
+            &verse_ids,
+            max_nodes,
+        ))
     }
 
     pub fn list_books() -> Vec<(u8, &'static str, &'static str, bool)> {

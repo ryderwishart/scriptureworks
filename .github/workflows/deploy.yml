@@ -1,0 +1,127 @@
+name: Deploy Website, Web App & Live OTA Updates
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+    inputs:
+      ui_version:
+        description: Optional explicit OTA UI SemVer (e.g. 0.1.5). Defaults to auto-incremented patch.
+        required: false
+        default: ''
+        type: string
+      release_notes:
+        description: Optional release notes shown in the desktop/web Update Ready toast.
+        required: false
+        default: ''
+        type: string
+      include_packs:
+        description: Include all .spack files in OTA manifest (client downloads only SHA-256 diffs).
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-scriptureworks-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy scriptureworks.app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Setup Rust toolchain (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.13.1'
+
+      - name: Install web dependencies
+        run: npm --prefix apps/web ci
+
+      - name: Build Rust WASM engine
+        run: wasm-pack build crates/wasm --target web --out-dir ../../apps/web/src/wasm --release
+
+      - name: Typecheck web & desktop UI
+        run: npm --prefix apps/web run typecheck
+
+      - name: Hydrate compiled .spack packs from scriptureworks.app
+        run: node scripts/download-packs.mjs
+
+      - name: Compute release version & notes
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.ui_version }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { execSync } = require("node:child_process");
+            const pkg = JSON.parse(fs.readFileSync("apps/web/package.json", "utf8"));
+            const [maj, min, patch] = (pkg.version || "0.1.0").split(".").map((n) => parseInt(n, 10) || 0);
+            const runNum = parseInt(process.env.RUN_NUMBER || "1", 10);
+            const computedPatch = Math.max(patch, runNum + 1);
+            const version = (process.env.INPUT_VERSION || "").trim() || `${maj}.${min}.${computedPatch}`;
+            const commitMsg = execSync("git log -1 --pretty=%s", { encoding: "utf8" }).trim();
+            const notes = (process.env.INPUT_NOTES || "").trim() || commitMsg || `ScriptureWorks v${version}`;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `ui_version=${version}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `notes<<EOF\n${notes}\nEOF\n`);
+            console.log(`Release UI version: ${version}`);
+            console.log(`Release notes:      ${notes}`);
+          '
+
+      - name: Package & sign live OTA update (manifest.json + Ed25519 sig)
+        env:
+          SW_OTA_PRIVATE_KEY: ${{ secrets.SW_OTA_PRIVATE_KEY }}
+          UI_VERSION: ${{ steps.meta.outputs.ui_version }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.notes }}
+          INCLUDE_PACKS: ${{ inputs.include_packs }}
+        run: |
+          if [ -z "${SW_OTA_PRIVATE_KEY:-}" ]; then
+            echo "::warning::SW_OTA_PRIVATE_KEY secret is not set; deploying site & web app without updating /updates/manifest.json."
+            exit 0
+          fi
+          ARGS=(--ui-version "$UI_VERSION" --notes "$RELEASE_NOTES")
+          if [ "$INCLUDE_PACKS" = "true" ]; then
+            ARGS+=(--packs all --include-iiif)
+          fi
+          node scripts/publish-update.mjs "${ARGS[@]}"
+
+      - name: Build unified SEO website, web app & /updates/ bundle
+        env:
+          SW_UI_VERSION: ${{ steps.meta.outputs.ui_version }}
+        run: npm --prefix apps/site run build
+
+      - name: Deploy to Cloudflare Workers (scriptureworks.app)
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ca209bbdc691c381c717447e4cb2c93c
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret. Create an Edit Cloudflare Workers token in Cloudflare Dashboard and add it via: gh secret set CLOUDFLARE_API_TOKEN --repo ryderwishart/scriptureworks"
+            exit 1
+          fi
+          npx -y wrangler deploy

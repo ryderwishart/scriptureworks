@@ -1,6 +1,7 @@
-const SHELL_CACHE = 'scriptureworks-shell-v1';
+const SHELL_CACHE = 'scriptureworks-shell-v2';
 const ASSET_CACHE = 'scriptureworks-assets-v1';
 const PACK_CACHE = 'scriptureworks-packs-v1';
+const FREEBIBLE_CACHE = 'scriptureworks-freebible-v1';
 
 const PRECACHE_URLS = [
   '/app/',
@@ -18,7 +19,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  const valid = new Set([SHELL_CACHE, ASSET_CACHE, PACK_CACHE]);
+  const valid = new Set([SHELL_CACHE, ASSET_CACHE, PACK_CACHE, FREEBIBLE_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -32,6 +33,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never cache live update manifests or OTA bundles in Service Worker
+  if (url.pathname.startsWith('/updates/')) return;
 
   // 1. HTML navigations: Network First with offline shell fallback
   if (req.mode === 'navigate') {
@@ -93,6 +97,27 @@ self.addEventListener('fetch', (event) => {
         const res = await fetch(req);
         if (res.ok) cache.put(req, res.clone());
         return res;
+      })
+    );
+    return;
+  }
+
+  // 5. Free Use Bible API responses: Cache First for chapters, SWR for catalogs
+  if (url.pathname.startsWith('/api/freebible/')) {
+    const isCatalog =
+      url.pathname.endsWith('/available_translations.json') ||
+      url.pathname.endsWith('/available_commentaries.json');
+    event.respondWith(
+      caches.open(FREEBIBLE_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit && !isCatalog) return hit;
+        const net = fetch(req)
+          .then((res) => {
+            if (res.ok) cache.put(req, res.clone());
+            return res;
+          })
+          .catch(() => hit);
+        return hit || net;
       })
     );
   }

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Network,
   ScrollText,
   Sparkles,
 } from 'lucide-solid';
@@ -15,10 +16,20 @@ import { SyntaxViewer } from './SyntaxViewer';
 import { AttentionDot, Badge, EmptyState, SegmentTabs, StatTile } from './ui';
 import { engineClient, isTauriDesktop } from '../worker/client';
 import {
+  fetchAvailableCommentaries,
+  fetchVerseCommentaries,
+  type FreeBibleCommentaryEntry,
+  type FreeBibleCommentaryMeta,
+  type FreeBibleFootnote,
+} from '../worker/freeBibleApi';
+import {
   unpackVerseId,
   type AnalysisTab,
   type BookMeta,
   type CollationWitnessView,
+  type CorpusLexicalProfile,
+  type DistributionalNeighbors,
+  type GlauxDistPack,
   type LexiconSearchHit,
   type SearchResult,
   type TokenAnalysis,
@@ -35,6 +46,8 @@ interface AnalysisPaneProps {
   analysis: TokenAnalysis | null;
   activeVerseId: number;
   parallelVerses: VerseView[];
+  freeParallelVerses?: (VerseView & { fromCache: boolean; freeApiId: string; footnotes: FreeBibleFootnote[] })[];
+  pinnedCommentaryIds?: string[];
   verseHub: VerseHubData | null;
   verseSyntax: VerseSyntax | null;
   verseCollation?: CollationWitnessView[];
@@ -48,10 +61,13 @@ interface AnalysisPaneProps {
   onOpenReport: () => void;
   onOpenManuscripts?: () => void;
   onOpenPhrasing?: () => void;
+  onOpenThematics?: () => void;
+  onOpenLibrary?: () => void;
 }
 
 const PRIMARY_TABS: { id: AnalysisTab; label: string }[] = [
   { id: 'analysis', label: 'Analysis' },
+  { id: 'profile', label: 'SFL' },
   { id: 'syntax', label: 'Syntax' },
   { id: 'use', label: 'Use' },
   { id: 'xrefs', label: 'X-Refs' },
@@ -61,8 +77,8 @@ const PRIMARY_TABS: { id: AnalysisTab; label: string }[] = [
 
 const SECONDARY_TABS: { id: AnalysisTab; label: string; desc: string }[] = [
   { id: 'forms', label: 'Forms', desc: 'Inflected morphology breakdown' },
-  { id: 'word', label: 'Word', desc: 'UBS, BDB, LSJ & Abbott-Smith lexicons' },
-  { id: 'versions', label: 'Versions', desc: 'Compare all loaded Bible texts' },
+  { id: 'word', label: 'Word', desc: '11 offline lexicons (UBS, LSJ, Thayer, BDB, STEP, Abbott, Dodson)' },
+  { id: 'versions', label: 'Versions', desc: 'Local .spack + 1,518 Free Bible API texts' },
   { id: 'stats', label: 'Stats', desc: 'Book-by-book distribution chart' },
   { id: 'notes', label: 'Notes', desc: 'Markdown notes vault & study journal' },
 ];
@@ -73,7 +89,90 @@ export function AnalysisPane(props: AnalysisPaneProps) {
   const [statsSource, setStatsSource] = createSignal<'word' | 'search'>('word');
   const [xrefMode, setXrefMode] = createSignal<'tsk' | 'related'>('tsk');
   const [fatherFilter, setFatherFilter] = createSignal<string>('ALL');
+  const [commentarySource, setCommentarySource] = createSignal<'fathers' | 'freeapi'>('fathers');
+  const [freeCommentaries, setFreeCommentaries] = createSignal<FreeBibleCommentaryEntry[]>([]);
+  const [freeComLoading, setFreeComLoading] = createSignal(false);
+  const [freeComCatalog, setFreeComCatalog] = createSignal<Map<string, FreeBibleCommentaryMeta>>(new Map());
+  const [sflProfile, setSflProfile] = createSignal<CorpusLexicalProfile | null>(null);
+  const [sflLoading, setSflLoading] = createSignal(false);
   const [moreOpen, setMoreOpen] = createSignal(false);
+
+  let sflGen = 0;
+  const [distNeighbors, setDistNeighbors] = createSignal<DistributionalNeighbors | null>(null);
+  const [distLoading, setDistLoading] = createSignal(false);
+  const [glauxDist, setGlauxDist] = createSignal<GlauxDistPack | null>(null);
+
+  createEffect(() => {
+    if (props.activeTab !== 'profile') return;
+    if (!glauxDist()) {
+      void engineClient.getGlauxDist().then((pack) => {
+        if (pack) setGlauxDist(pack);
+      });
+    }
+    const a = props.analysis;
+    if (!a) {
+      setSflProfile(null);
+      setDistNeighbors(null);
+      return;
+    }
+    const gen = ++sflGen;
+    setSflLoading(true);
+    setDistLoading(true);
+    void engineClient
+      .getLexicalProfile(a.pack_code, a.token_id)
+      .then((res) => {
+        if (gen === sflGen) setSflProfile(res);
+      })
+      .catch(() => {
+        if (gen === sflGen) setSflProfile(null);
+      })
+      .finally(() => {
+        if (gen === sflGen) setSflLoading(false);
+      });
+
+    void engineClient
+      .getDistributionalNeighbors(a.pack_code, a.token_id, 12)
+      .then((res) => {
+        if (gen === sflGen) setDistNeighbors(res);
+      })
+      .catch(() => {
+        if (gen === sflGen) setDistNeighbors(null);
+      })
+      .finally(() => {
+        if (gen === sflGen) setDistLoading(false);
+      });
+  });
+
+  let freeComGen = 0;
+  createEffect(() => {
+    if (props.activeTab !== 'fathers' || commentarySource() !== 'freeapi') return;
+    const vid = props.activeVerseId;
+    const ids = props.pinnedCommentaryIds ?? [];
+    const { book, chapter, verse } = unpackVerseId(vid);
+    const usfm = props.books.find((b) => b.id === book)?.usfm;
+    if (!usfm || ids.length === 0) {
+      setFreeCommentaries([]);
+      return;
+    }
+    const gen = ++freeComGen;
+    setFreeComLoading(true);
+    void (async () => {
+      try {
+        let catMap = freeComCatalog();
+        if (catMap.size === 0) {
+          const { commentaries } = await fetchAvailableCommentaries();
+          catMap = new Map(commentaries.map((c) => [c.id, c]));
+          if (gen === freeComGen) setFreeComCatalog(catMap);
+        }
+        const rows = await fetchVerseCommentaries(ids, catMap, usfm, chapter, verse);
+        if (gen === freeComGen) setFreeCommentaries(rows);
+      } catch {
+        if (gen === freeComGen) setFreeCommentaries([]);
+      } finally {
+        if (gen === freeComGen) setFreeComLoading(false);
+      }
+    })();
+  });
 
   createEffect(() => {
     const ext = props.externalAuthorFilter;
@@ -568,7 +667,56 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                       Find in NT <ArrowUpRight size={12} />
                     </button>
                   </Show>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    onClick={() => props.onTabChange('profile')}
+                    title="Open Barr/Porter/Wishart Corpus-Driven SFL & Monosemic Lexical Profile"
+                  >
+                    <Sparkles size={11} /> Corpus SFL Profile →
+                  </button>
                 </div>
+
+                {/* 1-CLICK EXTERNAL SCHOLARLY LEXICON BRIDGES (Logeion, CAL, Sefaria, Accordance, Logos) */}
+                <Show when={(isGrc() || isHeb()) && (a().lemma || a().surface)}>
+                  {(() => {
+                    const rawLemma = (a().lemma || a().surface).trim();
+                    const enc = encodeURIComponent(rawLemma);
+                    return (
+                      <div class="ext-lex-row">
+                        <span class="pane-meta">Deep-link lemma:</span>
+                        <Show when={isGrc()}>
+                          <a class="example-chip" href={`https://logeion.uchicago.edu/${enc}`} target="_blank" rel="noopener noreferrer">
+                            Logeion ↗
+                          </a>
+                          <a class="example-chip" href={`https://papyri.info/search?STRING=${enc}`} target="_blank" rel="noopener noreferrer">
+                            Papyri.info ↗
+                          </a>
+                          <a class="example-chip" href={`accord://read/BDAG?${enc}`} title="Open in Accordance (if installed with BDAG)">
+                            Accordance BDAG ↗
+                          </a>
+                          <a class="example-chip" href={`logos4:Headword;hw=greek:${enc}`} title="Open in Logos (if installed)">
+                            Logos ↗
+                          </a>
+                        </Show>
+                        <Show when={isHeb()}>
+                          <a class="example-chip" href={`https://www.sefaria.org/search?q=${enc}&tab=text&tvar=1&tsort=relevance&svar=1&ssort=relevance`} target="_blank" rel="noopener noreferrer">
+                            Sefaria / Jastrow ↗
+                          </a>
+                          <a class="example-chip" href={`https://cal.huc.edu/`} target="_blank" rel="noopener noreferrer">
+                            CAL Aramaic ↗
+                          </a>
+                          <a class="example-chip" href={`accord://read/HALOT?${enc}`} title="Open in Accordance (if installed with HALOT)">
+                            Accordance HALOT ↗
+                          </a>
+                          <a class="example-chip" href={`logos4:Headword;hw=hebrew:${enc}`} title="Open in Logos (if installed)">
+                            Logos ↗
+                          </a>
+                        </Show>
+                      </div>
+                    );
+                  })()}
+                </Show>
               </div>
             )}
           </Show>
@@ -876,50 +1024,567 @@ export function AnalysisPane(props: AnalysisPaneProps) {
             </div>
           </Show>
 
-          {/* 6. ANCIENT CHURCH FATHERS TAB */}
+          {/* 6. ANCIENT CHURCH FATHERS & FREE USE BIBLE API COMMENTARIES TAB */}
           <Show when={props.activeTab === 'fathers'}>
             <div class="select-text">
-              <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center', gap: '6px', 'margin-bottom': '8px' }}>
-                <span style={{ 'font-size': '0.78rem', 'font-weight': 500 }}>
-                  Patristic Voices — {curRefLabel()}
-                </span>
-                <select
-                  class="browse-select"
-                  value={fatherFilter()}
-                  onChange={(e) => setFatherFilter(e.currentTarget.value)}
-                  aria-label="Filter by Church Father"
+              <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center', gap: '6px', 'margin-bottom': '8px', 'flex-wrap': 'wrap' }}>
+                <SegmentTabs
+                  ariaLabel="Commentary source"
+                  value={commentarySource()}
+                  onChange={(v) => setCommentarySource(v as 'fathers' | 'freeapi')}
+                  options={[
+                    { value: 'fathers', label: `Church Fathers (${props.verseHub?.commentaries.length ?? 0})` },
+                    { value: 'freeapi', label: `Free Commentaries (${props.pinnedCommentaryIds?.length ?? 0})` },
+                  ]}
+                />
+                <Show
+                  when={commentarySource() === 'fathers'}
+                  fallback={
+                    <Show when={props.onOpenLibrary}>
+                      <button type="button" class="btn btn-xs" onClick={() => props.onOpenLibrary?.()}>
+                        Pick from 26 Commentaries…
+                      </button>
+                    </Show>
+                  }
                 >
-                  <option value="ALL">All ({uniqueFathers().length})</option>
-                  <For each={uniqueFathers()}>
-                    {(name) => <option value={name}>{name}</option>}
-                  </For>
-                </select>
+                  <select
+                    class="browse-select"
+                    value={fatherFilter()}
+                    onChange={(e) => setFatherFilter(e.currentTarget.value)}
+                    aria-label="Filter by Church Father"
+                  >
+                    <option value="ALL">All ({uniqueFathers().length})</option>
+                    <For each={uniqueFathers()}>
+                      {(name) => <option value={name}>{name}</option>}
+                    </For>
+                  </select>
+                </Show>
               </div>
 
+              <Show when={commentarySource() === 'fathers'}>
+                <Show
+                  when={filteredCommentaries().length > 0}
+                  fallback={
+                    <EmptyState
+                      icon={<ScrollText size={20} />}
+                      title="No patristic commentary on this verse"
+                      description="Navigate to another verse or switch to Free Commentaries (Keil & Delitzsch, Tyndale, Calvin, Catena Aurea)."
+                    />
+                  }
+                >
+                  <For each={filteredCommentaries()}>
+                    {(c) => (
+                      <article class="father-card">
+                        <div class="father-head">
+                          <span>{c.author}</span>
+                          <Badge variant="soft">{c.era}</Badge>
+                        </div>
+                        <Show when={c.work}>
+                          <div class="father-work">{c.work}</div>
+                        </Show>
+                        <p class="father-text">{c.text}</p>
+                      </article>
+                    )}
+                  </For>
+                </Show>
+              </Show>
+
+              <Show when={commentarySource() === 'freeapi'}>
+                <Show
+                  when={!freeComLoading()}
+                  fallback={<div class="pane-meta">Fetching &amp; caching commentaries for {curRefLabel()}…</div>}
+                >
+                  <Show
+                    when={freeCommentaries().length > 0}
+                    fallback={
+                      <EmptyState
+                        icon={<BookOpen size={20} />}
+                        title={`No enabled commentary notes on ${curRefLabel()}`}
+                        description="Some commentaries cover OT only (Keil & Delitzsch) or NT only (Lightfoot, Tischendorf). Enable more of the 26 free commentaries in the Free Bible Library."
+                      />
+                    }
+                  >
+                    <For each={freeCommentaries()}>
+                      {(c) => (
+                        <article class="father-card">
+                          <div class="father-head">
+                            <span>{c.commentaryName}</span>
+                            <Badge variant="soft">{c.fromCache ? 'Offline Cached' : 'Cached Now'}</Badge>
+                          </div>
+                          <p class="father-text" style={{ 'white-space': 'pre-line' }}>{c.text}</p>
+                        </article>
+                      )}
+                    </For>
+                  </Show>
+                </Show>
+              </Show>
+            </div>
+          </Show>
+
+          {/* 1A. CORPUS-DRIVEN SFL & MONOSEMIC LEXICAL PROFILE (BARR / PORTER / WISHART) */}
+          <Show when={props.activeTab === 'profile'}>
+            <div class="select-text sfl-wrap">
               <Show
-                when={filteredCommentaries().length > 0}
+                when={sflProfile()}
                 fallback={
                   <EmptyState
-                    icon={<ScrollText size={20} />}
-                    title="No patristic commentary on this verse"
-                    description="Navigate to another verse or wait for the Church Fathers pack to finish streaming."
+                    icon={<Sparkles size={20} />}
+                    title={sflLoading() ? 'Computing corpus profile…' : 'Hover any Greek or Hebrew word'}
+                    description="Generates an empirical, synchronic SFL & monosemic lexical profile (PMI collocations, Porter verbal aspect / Hebrew binyan systems, register density, contextual gloss modulation, and frequency-ordered lexical fields)."
                   />
                 }
               >
-                <For each={filteredCommentaries()}>
-                  {(c) => (
-                    <article class="father-card">
-                      <div class="father-head">
-                        <span>{c.author}</span>
-                        <Badge variant="soft">{c.era}</Badge>
+                {(p) => {
+                  const maxRegDensity = () =>
+                    Math.max(0.1, ...p().registers.map((r) => r.per_10k));
+                  const maxFieldFreq = () =>
+                    Math.max(1, ...p().lexical_field.map((m) => m.corpus_count));
+                  const isHebP = () =>
+                    p().language === 'heb' || p().language === 'hbo' || p().language === 'arc';
+                  return (
+                    <>
+                      <div class="sfl-hero">
+                        <div class="sfl-hero-top">
+                          <span
+                            class={isHebP() ? 'text-heb' : 'text-grc'}
+                            style={{ 'font-size': isHebP() ? '1.55rem' : '1.25rem', 'font-weight': 600 }}
+                          >
+                            {p().lemma}
+                          </span>
+                          <div style={{ display: 'flex', gap: '5px', 'flex-wrap': 'wrap', 'align-items': 'center' }}>
+                            <Badge variant="accent">{p().markedness_tier}</Badge>
+                            <Show when={p().strong}>
+                              <Badge variant="outline" mono>{p().strong}</Badge>
+                            </Show>
+                            <Show when={props.onOpenThematics}>
+                              <button
+                                type="button"
+                                class="btn btn-xs"
+                                onClick={() => props.onOpenThematics?.()}
+                                title="Visualize Thematic Formations across this passage or book"
+                              >
+                                <Network size={11} /> Thematic Graph
+                              </button>
+                            </Show>
+                          </div>
+                        </div>
+                        <div class="sfl-method-note">
+                          <strong>Corpus-Driven SFL &amp; Monosemy</strong> (Barr · Porter · Ruhl · Wishart) —
+                          Synchronic usage across <strong>{p().pack_code}</strong>: <strong>{p().corpus_count}×</strong>{' '}
+                          ({p().per_10k} / 10k tokens · rank #{p().freq_rank} of {p().unique_lemmas}).
+                          Meaning emerges from semantic potential modulated by co-text, grammar systems, and register—not root etymology.
+                        </div>
                       </div>
-                      <Show when={c.work}>
-                        <div class="father-work">{c.work}</div>
+
+                      {/* 0. OUT-OF-THE-BOX DISTRIBUTIONAL SIMILARITY & LEXICAL-FIELD DAG (WISHART / GLAUx / CORPUS) */}
+                      {(() => {
+                        const gEntry = () => {
+                          if (isHebP()) return null;
+                          const gd = glauxDist();
+                          if (!gd) return null;
+                          return gd.entries[p().norm_lemma] ?? null;
+                        };
+                        const procType = () => {
+                          const pt = gEntry()?.pt;
+                          return pt != null ? glauxDist()?.processTypes?.[String(pt)] ?? null : null;
+                        };
+                        return (
+                          <div class="section-card sfl-card dist-card">
+                            <div class="lex-title">
+                              <span>Distributional Similarity &amp; Lexical-Field DAG</span>
+                              <span class="pane-meta">
+                                {gEntry() ? 'GLAUx 3.71M + Live Corpus' : `Live ${p().pack_code} PPMI`}
+                              </span>
+                            </div>
+
+                            {/* GLAUx 3.71M Hellenistic Greek Distributional Model */}
+                            <Show when={gEntry()}>
+                              {(ge) => (
+                                <div class="dist-glaux-box">
+                                  <div class="dist-gauge-row">
+                                    <span class="dist-gauge-label">
+                                      Wishart Abstraction Index (GLAUx 3.71M)
+                                    </span>
+                                    <strong class="tabular-nums">{ge().w.toFixed(2)} / 10</strong>
+                                  </div>
+                                  <div class="tf-abs-track" title="1.0 = most abstract/general · 10.0 = most concrete/specific">
+                                    <div
+                                      class="tf-abs-fill"
+                                      style={{ width: `${Math.min(100, Math.max(8, ge().w * 10))}%` }}
+                                    />
+                                  </div>
+                                  <div class="dist-meta-line tabular-nums">
+                                    <span>1.0 Abstract</span>
+                                    <span>
+                                      H_slot {ge().h.toFixed(2)} bits · {ge().f.toLocaleString()}× Koine
+                                    </span>
+                                    <span>10.0 Specific</span>
+                                  </div>
+
+                                  <Show when={procType()}>
+                                    {(pt) => (
+                                      <div class="tf-proc-badge" style={{ 'margin-top': '6px' }}>
+                                        Empirical Greek Process: <strong class="text-grc">{pt().head}</strong> · {pt().sfl}
+                                      </div>
+                                    )}
+                                  </Show>
+
+                                  <Show when={(ge().up?.length ?? 0) > 0 || (ge().dn?.length ?? 0) > 0}>
+                                    <div class="dist-dag-grid">
+                                      <Show when={(ge().up?.length ?? 0) > 0}>
+                                        <div class="dist-dag-col">
+                                          <span class="dist-subhead">↑ Superordinates (Hypernyms)</span>
+                                          <div class="tf-chip-wrap">
+                                            <For each={ge().up!.slice(0, 4)}>
+                                              {([lem, sc]) => (
+                                                <button
+                                                  type="button"
+                                                  class="tf-mini-chip clickable"
+                                                  title={`Asymmetric ClarkeDE inclusion ${sc.toFixed(2)} — click to search`}
+                                                  onClick={() => props.onRunCommand(`.${lem}`, p().pack_code)}
+                                                >
+                                                  <span class="text-grc">{lem}</span>
+                                                  <span class="pane-meta">{sc.toFixed(2)}</span>
+                                                </button>
+                                              )}
+                                            </For>
+                                          </div>
+                                        </div>
+                                      </Show>
+                                      <Show when={(ge().dn?.length ?? 0) > 0}>
+                                        <div class="dist-dag-col">
+                                          <span class="dist-subhead">↓ Subordinates (Hyponyms)</span>
+                                          <div class="tf-chip-wrap">
+                                            <For each={ge().dn!.slice(0, 5)}>
+                                              {([lem, sc]) => (
+                                                <button
+                                                  type="button"
+                                                  class="tf-mini-chip clickable"
+                                                  title={`Hyponym inclusion ${sc.toFixed(2)} — click to search`}
+                                                  onClick={() => props.onRunCommand(`.${lem}`, p().pack_code)}
+                                                >
+                                                  <span class="text-grc">{lem}</span>
+                                                  <span class="pane-meta">{sc.toFixed(2)}</span>
+                                                </button>
+                                              )}
+                                            </For>
+                                          </div>
+                                        </div>
+                                      </Show>
+                                    </div>
+                                  </Show>
+
+                                  <Show when={(ge().nb?.length ?? 0) > 0}>
+                                    <div style={{ 'margin-top': '7px' }}>
+                                      <div class="dist-subhead">GLAUx Syntactic-Slot Substitutes (Cosine)</div>
+                                      <div class="tf-chip-wrap">
+                                        <For each={ge().nb!.slice(0, 8)}>
+                                          {([lem, cos]) => (
+                                            <button
+                                              type="button"
+                                              class="tf-mini-chip clickable"
+                                              onClick={() => props.onRunCommand(`.${lem}`, p().pack_code)}
+                                            >
+                                              <span class="text-grc" style={{ 'font-weight': 600 }}>{lem}</span>
+                                              <span class="pane-meta tabular-nums">{cos.toFixed(2)}</span>
+                                            </button>
+                                          )}
+                                        </For>
+                                      </div>
+                                    </div>
+                                  </Show>
+                                </div>
+                              )}
+                            </Show>
+
+                            {/* Live Out-of-the-Box Rust Corpus Distributional Model (Works for Hebrew WLC + Greek NT/LXX!) */}
+                            <Show
+                              when={!distLoading() && distNeighbors()}
+                              fallback={
+                                <Show when={distLoading()}>
+                                  <div class="pane-meta" style={{ 'margin-top': '6px' }}>
+                                    Computing live {p().pack_code} distributional substitutes…
+                                  </div>
+                                </Show>
+                              }
+                            >
+                              {(dn) => (
+                                <div class="dist-live-box">
+                                  <Show when={!gEntry()}>
+                                    <div class="dist-gauge-row">
+                                      <span class="dist-gauge-label">
+                                        Wishart Abstraction Index ({dn().version_code})
+                                      </span>
+                                      <strong class="tabular-nums">{dn().abstraction_index.toFixed(2)} / 10</strong>
+                                    </div>
+                                    <div class="tf-abs-track">
+                                      <div
+                                        class="tf-abs-fill"
+                                        style={{ width: `${Math.min(100, Math.max(8, dn().abstraction_index * 10))}%` }}
+                                      />
+                                    </div>
+                                    <div class="dist-meta-line tabular-nums">
+                                      <span>1.0 Abstract</span>
+                                      <span>
+                                        H_ctx {dn().context_entropy.toFixed(2)} bits · {dn().unique_contexts} unique slots
+                                      </span>
+                                      <span>10.0 Specific</span>
+                                    </div>
+                                  </Show>
+
+                                  <Show when={dn().neighbors.length > 0}>
+                                    <div class="dist-subhead" style={{ 'margin-top': '7px' }}>
+                                      Biblical Corpus Paradigmatic Substitutes ({dn().version_code} · Shifted-PPMI Cosine)
+                                    </div>
+                                    <div class="dist-nb-list">
+                                      <For each={dn().neighbors.slice(0, 7)}>
+                                        {(nb) => (
+                                          <button
+                                            type="button"
+                                            class="dist-nb-row"
+                                            onClick={() => props.onRunCommand(`.${nb.norm_lemma}`, dn().version_code)}
+                                            title={`Click to search ${nb.lemma} in ${dn().version_code}`}
+                                          >
+                                            <div class="dist-nb-head">
+                                              <span
+                                                class={isHebP() ? 'text-heb' : 'text-grc'}
+                                                style={{ 'font-weight': 600, 'font-size': isHebP() ? '1.05rem' : '0.88rem' }}
+                                              >
+                                                {nb.lemma}
+                                              </span>
+                                              <Show when={nb.gloss}>
+                                                <span class="dist-nb-gloss">{nb.gloss}</span>
+                                              </Show>
+                                              <span class="dist-nb-score tabular-nums">
+                                                cos {nb.cosine.toFixed(2)} · {nb.freq}×
+                                              </span>
+                                            </div>
+                                            <Show when={nb.shared_contexts.length > 0}>
+                                              <div class="dist-nb-slots">
+                                                shared slots: {nb.shared_contexts.join(' · ')}
+                                              </div>
+                                            </Show>
+                                          </button>
+                                        )}
+                                      </For>
+                                    </div>
+                                  </Show>
+
+                                  <Show when={!gEntry() && (dn().hypernyms.length > 0 || dn().hyponyms.length > 0)}>
+                                    <div class="dist-dag-grid" style={{ 'margin-top': '7px' }}>
+                                      <Show when={dn().hypernyms.length > 0}>
+                                        <div class="dist-dag-col">
+                                          <span class="dist-subhead">↑ Broader Superordinates</span>
+                                          <div class="tf-chip-wrap">
+                                            <For each={dn().hypernyms.slice(0, 4)}>
+                                              {(h) => (
+                                                <button
+                                                  type="button"
+                                                  class="tf-mini-chip clickable"
+                                                  onClick={() => props.onRunCommand(`.${h.norm_lemma}`, dn().version_code)}
+                                                >
+                                                  <span class={isHebP() ? 'text-heb' : 'text-grc'}>{h.lemma}</span>
+                                                  <Show when={h.gloss}>
+                                                    <span class="tf-chip-gloss">{h.gloss}</span>
+                                                  </Show>
+                                                </button>
+                                              )}
+                                            </For>
+                                          </div>
+                                        </div>
+                                      </Show>
+                                      <Show when={dn().hyponyms.length > 0}>
+                                        <div class="dist-dag-col">
+                                          <span class="dist-subhead">↓ Narrower Subordinates</span>
+                                          <div class="tf-chip-wrap">
+                                            <For each={dn().hyponyms.slice(0, 4)}>
+                                              {(h) => (
+                                                <button
+                                                  type="button"
+                                                  class="tf-mini-chip clickable"
+                                                  onClick={() => props.onRunCommand(`.${h.norm_lemma}`, dn().version_code)}
+                                                >
+                                                  <span class={isHebP() ? 'text-heb' : 'text-grc'}>{h.lemma}</span>
+                                                  <Show when={h.gloss}>
+                                                    <span class="tf-chip-gloss">{h.gloss}</span>
+                                                  </Show>
+                                                </button>
+                                              )}
+                                            </For>
+                                          </div>
+                                        </div>
+                                      </Show>
+                                    </div>
+                                  </Show>
+                                </div>
+                              )}
+                            </Show>
+                          </div>
+                        );
+                      })()}
+
+                      {/* 1. PMI COLLOCATION NETWORK */}
+                      <Show when={p().collocates.length > 0}>
+                        <div class="section-card sfl-card">
+                          <div class="lex-title">
+                            <span>Co-Text Collocations (±4 tokens · Salience PMI)</span>
+                            <span class="pane-meta">Click to run proximity search</span>
+                          </div>
+                          <div class="sfl-colloc-grid">
+                            <For each={p().collocates}>
+                              {(c) => (
+                                <button
+                                  type="button"
+                                  class="sfl-colloc-chip"
+                                  title={`Search ${p().lemma} within 4 words of ${c.lemma} (PMI ${c.pmi}, co-occurs ${c.co_count}×)`}
+                                  onClick={() =>
+                                    props.onRunCommand(`.${p().norm_lemma} ${c.norm_lemma};4`, p().pack_code)
+                                  }
+                                >
+                                  <span class={isHebP() ? 'text-heb' : 'text-grc'} style={{ 'font-weight': 600 }}>
+                                    {c.lemma}
+                                  </span>
+                                  <Show when={c.gloss}>
+                                    <span class="sfl-colloc-gloss">{c.gloss}</span>
+                                  </Show>
+                                  <span class="sfl-colloc-meta tabular-nums">
+                                    {c.co_count}× · PMI {c.pmi > 0 ? `+${c.pmi}` : c.pmi}
+                                    {c.position_bias === 'before' ? ' ←' : c.position_bias === 'after' ? ' →' : ''}
+                                  </span>
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </div>
                       </Show>
-                      <p class="father-text">{c.text}</p>
-                    </article>
-                  )}
-                </For>
+
+                      {/* 2. GRAMMATICAL SYSTEMS (PORTER ASPECT / VOICE / MOOD / CASE / BINYAN / SYNTAX) */}
+                      <Show when={p().grammar_systems.length > 0}>
+                        <div class="section-card sfl-card">
+                          <div class="lex-title">
+                            <span>Lexicogrammatical System Choices</span>
+                            <span class="pane-meta">SFL paradigm profile</span>
+                          </div>
+                          <div class="sfl-systems-stack">
+                            <For each={p().grammar_systems}>
+                              {(sys) => (
+                                <div class="sfl-sys-block">
+                                  <div class="sfl-sys-name">{sys.system_name}</div>
+                                  <For each={sys.choices}>
+                                    {(ch) => (
+                                      <div class="sfl-bar-row">
+                                        <span class="sfl-bar-label">{ch.label}</span>
+                                        <div class="bar-track">
+                                          <div
+                                            class="bar-fill"
+                                            style={{ width: `${Math.max(3, Math.round(ch.pct))}%` }}
+                                          />
+                                        </div>
+                                        <span class="sfl-bar-num tabular-nums">
+                                          {ch.count} ({ch.pct}%)
+                                        </span>
+                                      </div>
+                                    )}
+                                  </For>
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+
+                      {/* 3. CONTEXTUAL GLOSS MODULATION SPECTRUM */}
+                      <Show when={p().gloss_modulations.length > 0}>
+                        <div class="section-card sfl-card">
+                          <div class="lex-title">
+                            <span>Contextual Gloss Modulation</span>
+                            <span class="pane-meta">Pragmatic range across contexts</span>
+                          </div>
+                          <div class="sfl-gloss-wrap">
+                            <For each={p().gloss_modulations}>
+                              {(gm) => (
+                                <span class="sfl-gloss-pill tabular-nums">
+                                  <strong>{gm.gloss}</strong>
+                                  <span>{gm.count}× ({gm.pct}%)</span>
+                                </span>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+
+                      {/* 4. REGISTER / SUB-CORPUS DENSITY (PORTER & WISHART) */}
+                      <Show when={p().registers.length > 0}>
+                        <div class="section-card sfl-card">
+                          <div class="lex-title">
+                            <span>Register &amp; Sub-Corpus Density</span>
+                            <span class="pane-meta">Normalized per 10k tokens</span>
+                          </div>
+                          <For each={p().registers}>
+                            {(r) => {
+                              const pct = Math.max(
+                                r.count > 0 ? 4 : 0,
+                                Math.round((r.per_10k / maxRegDensity()) * 100)
+                              );
+                              return (
+                                <div class="sfl-bar-row">
+                                  <span class="sfl-bar-label">{r.register}</span>
+                                  <div class="bar-track">
+                                    <div class="bar-fill" style={{ width: `${pct}%` }} />
+                                  </div>
+                                  <span class="sfl-bar-num tabular-nums">
+                                    {r.count}× ({r.per_10k}/10k)
+                                  </span>
+                                </div>
+                              );
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+
+                      {/* 5. FREQUENCY-ORDERED INTRALINGUISTIC LEXICAL FIELD (RUHL / GIVÓN / WISHART) */}
+                      <Show when={p().lexical_field.length > 1}>
+                        <div class="section-card sfl-card">
+                          <div class="lex-title">
+                            <span>Lexical Field Hierarchy (Markedness-Ordered)</span>
+                            <span class="pane-meta">{p().semantic_domain}</span>
+                          </div>
+                          <div class="pane-meta" style={{ 'margin-bottom': '6px' }}>
+                            Ordered by corpus frequency (unmarked superordinate terms at top → marked hyponyms below). Click any sibling to search.
+                          </div>
+                          <For each={p().lexical_field}>
+                            {(m) => {
+                              const pct = Math.max(
+                                4,
+                                Math.round((m.corpus_count / maxFieldFreq()) * 100)
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  class={`sfl-field-row ${m.is_current ? 'is-current' : ''}`}
+                                  onClick={() => props.onRunCommand(`.${m.norm_lemma}`, p().pack_code)}
+                                >
+                                  <div class="sfl-field-head">
+                                    <span class={isHebP() ? 'text-heb' : 'text-grc'} style={{ 'font-weight': 600 }}>
+                                      {m.lemma}
+                                    </span>
+                                    <span class="sfl-field-gloss">{m.gloss}</span>
+                                    <Badge variant={m.is_current ? 'accent' : 'soft'}>
+                                      {m.corpus_count}× · {m.markedness}
+                                    </Badge>
+                                  </div>
+                                  <div class="bar-track" style={{ height: '4px' }}>
+                                    <div class="bar-fill" style={{ width: `${pct}%` }} />
+                                  </div>
+                                </button>
+                              );
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+                    </>
+                  );
+                }}
               </Show>
             </div>
           </Show>
@@ -927,8 +1592,18 @@ export function AnalysisPane(props: AnalysisPaneProps) {
           {/* 1B. OPENTEXT / MACULA SYNTAX & DISCOURSE TAB */}
           <Show when={props.activeTab === 'syntax'}>
             <div>
-              <Show when={isTauriDesktop()}>
-                <div style={{ display: 'flex', 'justify-content': 'flex-end', 'margin-bottom': '6px' }}>
+              <div style={{ display: 'flex', 'justify-content': 'flex-end', gap: '6px', 'margin-bottom': '6px', 'flex-wrap': 'wrap' }}>
+                <Show when={props.onOpenThematics}>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    onClick={() => props.onOpenThematics?.()}
+                    title="Open Bible-wide Lemke/SFL Thematic Formation Graph with bilingual glosses"
+                  >
+                    <Network size={11} /> Thematic Graph
+                  </button>
+                </Show>
+                <Show when={isTauriDesktop()}>
                   <button
                     type="button"
                     class="btn btn-xs"
@@ -937,8 +1612,8 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                   >
                     Pop Out Window <ArrowUpRight size={11} />
                   </button>
-                </div>
-              </Show>
+                </Show>
+              </div>
               <SyntaxViewer
                 syntax={props.verseSyntax}
                 reference={curRefLabel()}
@@ -1092,6 +1767,14 @@ export function AnalysisPane(props: AnalysisPaneProps) {
           {/* 8. VERSIONS TAB */}
           <Show when={props.activeTab === 'versions'}>
             <div class="select-text">
+              <Show when={props.onOpenLibrary}>
+                <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center', gap: '8px', 'margin-bottom': '8px' }}>
+                  <span class="pane-meta">Local .spack + Free Use Bible API (cached offline)</span>
+                  <button type="button" class="btn btn-xs" onClick={() => props.onOpenLibrary?.()}>
+                    + 1,518 Free Translations…
+                  </button>
+                </div>
+              </Show>
               <For each={props.parallelVerses}>
                 {(vv) => (
                   <div class="parallel-card">
@@ -1111,6 +1794,29 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                         )}
                       </Show>
                     </div>
+                  </div>
+                )}
+              </For>
+              <For each={props.freeParallelVerses ?? []}>
+                {(fv) => (
+                  <div class="parallel-card">
+                    <div class="parallel-card-head">
+                      <div style={{ display: 'flex', 'align-items': 'center', gap: '6px' }}>
+                        <Badge variant="accent">{fv.pack_code}</Badge>
+                        <span class="pane-meta">{fv.reference}</span>
+                      </div>
+                      <Badge variant="soft">{fv.fromCache ? 'Cached Offline' : 'Free API'}</Badge>
+                    </div>
+                    <div class="text-eng" style={{ direction: fv.is_rtl ? 'rtl' : 'ltr', 'font-size': '0.94rem' }}>
+                      {fv.plain_text}
+                    </div>
+                    <Show when={fv.footnotes.length > 0}>
+                      <div class="fbl-footnotes">
+                        <For each={fv.footnotes.slice(0, 4)}>
+                          {(fn) => <div class="pane-meta">• {fn.text}</div>}
+                        </For>
+                      </div>
+                    </Show>
                   </div>
                 )}
               </For>

@@ -1,6 +1,6 @@
 # ScriptureWorks
 
-> A **100% free**, open-source, offline-first original-language Bible exegesis workbench for macOS & the Web — created by [Ryder Wishart](https://ryderwishart.com) as a gift to pastors, translators, seminary students, and scholars everywhere.
+> A **100% free**, open-source, offline-first original-language Bible exegesis workbench for macOS, Windows & the Web — created by [Ryder Wishart](https://ryderwishart.com) as a gift to pastors, translators, seminary students, and scholars everywhere.
 >
 > *Remember BibleWorks? ScriptureWorks is an independent MIT-licensed tribute inspired by the speed, keyboard ergonomics, and text-first exegesis discipline of BibleWorks (1992–2018).*
 
@@ -40,7 +40,7 @@
 - **Phrasing Studio (Arcing / Bracketing)**, **Syntax Tree Viewer**, **Biblical Atlas**, **Morphology Color Filters**, **Vocabulary Flashcards**, **Persistent Verse Notes**, and **Exegetical Markdown Dossier Generator**
 
 ## Performance Benchmarking & Pre-Commit Gate
-Every search, hover lookup, GSE agreement query, and Verse Hub hydration executes in Rust — natively on macOS (Tauri v2) and in Rust WebAssembly inside a dedicated Web Worker on the web (zero main-thread blocking, cached locally in OPFS for 100% offline study).
+Every search, hover lookup, GSE agreement query, and Verse Hub hydration executes in Rust — natively on macOS & Windows (Tauri v2) and in Rust WebAssembly inside a dedicated Web Worker on the web (zero main-thread blocking, cached locally in OPFS for 100% offline study).
 
 ```bash
 # Install the git pre-commit hook (warns on performance or bundle regressions; STRICT_PERF=1 hard-fails)
@@ -70,6 +70,42 @@ cd apps/site && npm install && npm run build
 
 # 5. Build native macOS desktop app (Tauri v2)
 cd apps/desktop && npm install && npm run build
+```
+
+## Windows Desktop Build & GitHub Actions Releases
+Since compiled `.spack` files are gitignored, run `node scripts/download-packs.mjs` (or compile them locally) before packaging on Windows or in CI:
+
+```powershell
+# On Windows 10/11 (requires Rust MSVC toolchain + Node 20+ + WebView2)
+pwsh -File scripts/build-windows.ps1
+```
+
+Or build installers directly after downloading packs:
+```bash
+node scripts/download-packs.mjs
+cd apps/desktop && npm ci && npm run build:windows
+```
+
+GitHub Actions (`.github/workflows/release-desktop.yml`) builds both **Windows (`.exe` NSIS & `.msi` WiX)** and **macOS (`.dmg` & `.app`)** installers automatically on `v*` tags or manually via `workflow_dispatch` (with optional `release_tag` upload to an existing GitHub Release).
+
+## Live Updates & Over-the-Air (OTA) Publishing
+ScriptureWorks Desktop supports 3-tier background updates hosted at `https://scriptureworks.app/updates/`:
+1. **OTA UI Bundles (`.tar.zst`)** — Updates the SolidJS workbench without re-signing or replacing the macOS `.app` bundle, served via the local `swapp://` protocol with Ed25519 signature verification and automatic crash rollback.
+2. **OTA `.spack` Data Packs** — Delta-synced per-file by SHA-256 into `app_data_dir()/ota/packs/` and overlaid onto bundled packs.
+3. **Native Binary Fallback (`tauri-plugin-updater`)** — Used only when Rust engine or native macOS capabilities change.
+
+```bash
+# 1. Generate local Ed25519 + Tauri signing keys (stored in gitignored .keys/)
+node scripts/init-update-keys.mjs
+
+# 2. Publish an Over-the-Air UI update (no macOS re-signing required)
+node scripts/publish-update.mjs --ui-version 0.1.1 --notes "UI improvements & bug fixes"
+
+# 3. Publish UI + changed .spack packs (upload updates-dist/ to https://scriptureworks.app/updates/)
+node scripts/publish-update.mjs --ui-version 0.1.2 --packs n1904.spack,bsb.spack --include-iiif
+
+# 4. Test an OTA update locally against a local HTTP server
+node scripts/publish-update.mjs --ui-version 0.1.1 --base-url http://127.0.0.1:4177 --serve 4177
 ```
 
 ## License & Attributions

@@ -11,30 +11,17 @@
   },
   "app": {
     "macOSPrivateApi": false,
-    "windows": [
-      {
-        "label": "main",
-        "title": "ScriptureWorks",
-        "width": 1440,
-        "height": 920,
-        "minWidth": 1024,
-        "minHeight": 680,
-        "center": true,
-        "resizable": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' ipc: http://ipc.localhost https:"
+      "csp": "default-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline' swapp: http://swapp.localhost; style-src 'self' 'unsafe-inline' swapp: http://swapp.localhost https://fonts.googleapis.com; font-src 'self' data: swapp: http://swapp.localhost https://fonts.gstatic.com; img-src 'self' data: swapp: http://swapp.localhost https:; connect-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost https:"
     }
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "app",
-      "dmg"
-    ],
+    "targets": "all",
+    "publisher": "Ryder Wishart",
+    "homepage": "https://scriptureworks.app",
+    "license": "MIT",
     "category": "Reference",
     "copyright": "Copyright © 2026 Ryder Wishart (MIT License)",
     "shortDescription": "Free, ultrafast original-language Bible exegesis workbench",
@@ -53,6 +40,18 @@
       "minimumSystemVersion": "12.0",
       "entitlements": "Entitlements.plist",
       "hardenedRuntime": true
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
     },
     "createUpdaterArtifacts": true
   },

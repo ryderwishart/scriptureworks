@@ -504,8 +504,72 @@ export interface IiifManuscript {
 export type IiifManuscriptIndex = Record<string, IiifManuscript>;
 
 export type BrowseMode = 'single' | 'multi' | 'interlinear';
+export interface RegisterStat {
+  register: string;
+  count: number;
+  total_tokens: number;
+  per_10k: number;
+}
+
+export interface CollocateStat {
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  co_count: number;
+  corpus_count: number;
+  pmi: number;
+  position_bias: 'before' | 'after' | 'balanced';
+}
+
+export interface SystemChoiceStat {
+  label: string;
+  count: number;
+  pct: number;
+}
+
+export interface GrammarSystemProfile {
+  system_name: string;
+  choices: SystemChoiceStat[];
+}
+
+export interface GlossModulationStat {
+  gloss: string;
+  count: number;
+  pct: number;
+}
+
+export interface LexicalFieldMember {
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  corpus_count: number;
+  is_current: boolean;
+  markedness: string;
+}
+
+export interface CorpusLexicalProfile {
+  pack_code: string;
+  language: string;
+  lemma: string;
+  norm_lemma: string;
+  strong: string;
+  corpus_count: number;
+  corpus_total_tokens: number;
+  per_10k: number;
+  freq_rank: number;
+  unique_lemmas: number;
+  markedness_tier: string;
+  semantic_domain: string;
+  registers: RegisterStat[];
+  collocates: CollocateStat[];
+  grammar_systems: GrammarSystemProfile[];
+  gloss_modulations: GlossModulationStat[];
+  lexical_field: LexicalFieldMember[];
+}
+
 export type AnalysisTab =
   | 'analysis'
+  | 'profile'
   | 'syntax'
   | 'use'
   | 'forms'
@@ -516,6 +580,152 @@ export type AnalysisTab =
   | 'versions'
   | 'stats'
   | 'notes';
+
+export type UpdateLifecycleStatus =
+  | 'idle'
+  | 'checking'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'up_to_date'
+  | 'error';
+
+export type UpdateKind = 'native' | 'ota-ui' | 'ota-packs' | 'ota-bundle' | 'web';
+
+export interface UpdateStatus {
+  status: UpdateLifecycleStatus;
+  kind: UpdateKind | null;
+  currentNativeVersion: string;
+  currentUiVersion: string;
+  usingOtaUi: boolean;
+  otaPackCount: number;
+  targetVersion: string | null;
+  changedPacks: string[];
+  notes: string | null;
+  publishedAt: string | null;
+  downloadedBytes: number;
+  totalBytes: number;
+  progressPct: number;
+  detail: string | null;
+  error: string | null;
+  requiresAppReplacement: boolean;
+  dismissed: boolean;
+  lastCheckedAt: number | null;
+  manifestUrl: string;
+  canRollback: boolean;
+  protocolActive: boolean;
+}
+
+export interface DistributionalNeighbor {
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  pos: string;
+  freq: number;
+  cosine: number;
+  inclusion_target_in_other: number;
+  inclusion_other_in_target: number;
+  shared_contexts: string[];
+}
+
+export interface DistributionalNeighbors {
+  version_code: string;
+  language: string;
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  pos: string;
+  freq: number;
+  corpus_tokens: number;
+  context_entropy: number;
+  abstraction_index: number;
+  unique_contexts: number;
+  neighbors: DistributionalNeighbor[];
+  hypernyms: DistributionalNeighbor[];
+  hyponyms: DistributionalNeighbor[];
+}
+
+export interface GlauxProcessType {
+  id: number;
+  head: string;
+  sfl: string;
+  exemplars: string[];
+}
+
+export interface GlauxDistEntry {
+  l: string; // canonical Greek lemma
+  p: string; // POS (verb, noun, adj, adv)
+  f: number; // frequency in 3.71M-token GLAUx corpus
+  h: number; // syntactic slot entropy H_slot (bits)
+  w: number; // Wishart (2018) Abstraction Index (1=most abstract, 10=most concrete)
+  pt?: number; // empirical Greek Process Type cluster ID (verbs)
+  ch?: string[]; // superordinate hypernym DAG chain
+  up?: [string, number][]; // hypernyms [lemma, ClarkeDE score]
+  dn?: [string, number][]; // hyponyms [lemma, ClarkeDE score]
+  nb?: [string, number][]; // paradigmatic neighbors [lemma, cosine]
+}
+
+export interface GlauxDistPack {
+  meta: {
+    source: string;
+    tokens: number;
+    lemmas: number;
+    license: string;
+    citation: string;
+  };
+  processTypes: Record<string, GlauxProcessType>;
+  entries: Record<string, GlauxDistEntry>;
+}
+
+export interface VerseRefProvenance {
+  verse_id: number;
+  reference: string;
+}
+
+export interface ThematicNode {
+  id: string;
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  kind: 'participant' | 'process' | 'quality' | string;
+  count: number;
+  degree: number;
+  sample_token_id: number | null;
+  verses: VerseRefProvenance[];
+}
+
+export interface ThematicEdge {
+  id: string;
+  source: string;
+  target: string;
+  relation: string;
+  role_code: string;
+  negated: boolean;
+  weight: number;
+  verses: VerseRefProvenance[];
+}
+
+export interface ThematicPatternSummary {
+  label: string;
+  gloss_summary: string;
+  weight: number;
+  negated: boolean;
+  sample_verse_id: number;
+  sample_reference: string;
+}
+
+export type ThematicScope = 'verse' | 'pericope' | 'chapter' | 'book' | 'verses';
+
+export interface ThematicFormationGraph {
+  version_code: string;
+  language: string;
+  total_verses: number;
+  total_clauses: number;
+  used_syntax_trees: boolean;
+  nodes: ThematicNode[];
+  edges: ThematicEdge[];
+  top_formations: ThematicPatternSummary[];
+}
 
 export type ActiveModal =
   | null
@@ -529,8 +739,11 @@ export type ActiveModal =
   | 'perf'
   | 'manuscripts'
   | 'phrasing'
+  | 'thematics'
   | 'atlas'
-  | 'share';
+  | 'share'
+  | 'updates'
+  | 'library';
 
 export function unpackVerseId(v: number): { book: number; chapter: number; verse: number } {
   return {

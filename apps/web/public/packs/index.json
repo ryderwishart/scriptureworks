@@ -321,5 +321,107 @@
     },
     "size": 844293,
     "tier": "background"
+  },
+  {
+    "file": "thayer.spack",
+    "manifest": {
+      "attribution": "Joseph Henry Thayer (1889) via nigelmsipa/thayers-greek-lexicon-dataset",
+      "code": "THAYER",
+      "has_morphology": false,
+      "id": "thayer-greek-1889",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "Public Domain",
+      "source_url": "https://github.com/nigelmsipa/thayers-greek-lexicon-dataset",
+      "title": "Thayer's Greek-English Lexicon of the New Testament (1889)"
+    },
+    "size": 1425824,
+    "tier": "background"
+  },
+  {
+    "file": "tbesg.spack",
+    "manifest": {
+      "attribution": "STEPBible.org / Tyndale House, Cambridge (CC BY 4.0)",
+      "code": "STEP-GRC",
+      "has_morphology": false,
+      "id": "stepbible-tbesg",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/STEPBible/STEPBible-Data",
+      "title": "STEPBible Extended Strong's Greek Lexicon (TBESG)"
+    },
+    "size": 1080111,
+    "tier": "background"
+  },
+  {
+    "file": "tbesh.spack",
+    "manifest": {
+      "attribution": "STEPBible.org / Tyndale House, Cambridge (CC BY 4.0)",
+      "code": "STEP-HEB",
+      "has_morphology": false,
+      "id": "stepbible-tbesh",
+      "is_rtl": true,
+      "kind": "Lexicon",
+      "language": "heb",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/STEPBible/STEPBible-Data",
+      "title": "STEPBible Extended Strong's Hebrew & Aramaic Lexicon (TBESH)"
+    },
+    "size": 650543,
+    "tier": "background"
+  },
+  {
+    "file": "tflsj.spack",
+    "manifest": {
+      "attribution": "STEPBible.org / Tyndale House, Cambridge (CC BY 4.0)",
+      "code": "LSJ-BIBLE",
+      "has_morphology": false,
+      "id": "stepbible-tflsj",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/STEPBible/STEPBible-Data",
+      "title": "STEPBible Full Formatted LSJ Bible Greek Lexicon (Papyri, LXX & NT)"
+    },
+    "size": 2346808,
+    "tier": "background"
+  },
+  {
+    "file": "dodson.spack",
+    "manifest": {
+      "attribution": "Jeffrey Dodson via Biblical Humanities (github.com/biblicalhumanities/Dodson-Greek-Lexicon)",
+      "code": "DODSON",
+      "has_morphology": false,
+      "id": "dodson-greek-lexicon",
+      "is_rtl": false,
+      "kind": "Lexicon",
+      "language": "grc",
+      "license": "CC0 1.0",
+      "source_url": "https://github.com/biblicalhumanities/Dodson-Greek-Lexicon",
+      "title": "Dodson Greek-English Lexicon (Public Domain / CC0)"
+    },
+    "size": 225238,
+    "tier": "background"
+  },
+  {
+    "file": "strongs_heb.spack",
+    "manifest": {
+      "attribution": "OpenScriptures Strong's Dictionary (github.com/openscriptures/strongs)",
+      "code": "STRONGS-H",
+      "has_morphology": false,
+      "id": "openscriptures-strongs-heb",
+      "is_rtl": true,
+      "kind": "Lexicon",
+      "language": "heb",
+      "license": "CC BY-SA 4.0 / Public Domain",
+      "source_url": "https://github.com/openscriptures/strongs",
+      "title": "Strong's Hebrew & Aramaic Dictionary (OpenScriptures)"
+    },
+    "size": 517175,
+    "tier": "background"
   }
 ]

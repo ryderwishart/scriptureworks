@@ -4,8 +4,11 @@ import type {
   ChapterView,
   CollationWitnessView,
   CommandAction,
+  CorpusLexicalProfile,
   DisplayOptions,
+  DistributionalNeighbors,
   EntityEntry,
+  GlauxDistPack,
   GsePreset,
   GseQuery,
   IiifManuscriptIndex,
@@ -16,6 +19,8 @@ import type {
   SearchResult,
   SynopsisColumnView,
   SynopsisPericope,
+  ThematicFormationGraph,
+  ThematicScope,
   TokenAnalysis,
   VaultNoteSummary,
   VerseHubData,
@@ -418,6 +423,23 @@ class EngineClient {
     return this.iiifCache;
   }
 
+  private glauxDistCache: Promise<GlauxDistPack | null> | null = null;
+  getGlauxDist(): Promise<GlauxDistPack | null> {
+    if (!this.glauxDistCache) {
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+      this.glauxDistCache = isTauriDesktop()
+        ? this.tauriInvoke<GlauxDistPack>('engine_get_glaux_dist').catch(() => null)
+        : fetch('/packs/glaux-dist.json')
+            .then((r) =>
+              r.ok
+                ? r.json()
+                : fetch(`${base}packs/glaux-dist.json`).then((r2) => (r2.ok ? r2.json() : null))
+            )
+            .catch(() => null);
+    }
+    return this.glauxDistCache;
+  }
+
   searchLexicons(query: string, limit = 30): Promise<LexiconSearchHit[]> {
     if (isTauriDesktop()) {
       return this.tauriInvoke<LexiconSearchHit[]>('engine_search_lexicons', { query, limit });
@@ -492,6 +514,74 @@ class EngineClient {
       tokenId,
       maxOccurrences,
       gen,
+    });
+  }
+
+  async getLexicalProfile(
+    versionCode: string,
+    tokenId: number
+  ): Promise<CorpusLexicalProfile | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<CorpusLexicalProfile | null>>(
+        'engine_lexical_profile',
+        { versionCode, tokenId }
+      );
+      this.emitPerf(`sfl_profile(${versionCode})`, res.ms);
+      return res.data;
+    }
+    return this.call<CorpusLexicalProfile | null>('lexical_profile', {
+      versionCode,
+      tokenId,
+    });
+  }
+
+  async getDistributionalNeighbors(
+    versionCode: string,
+    tokenId: number,
+    limit = 14
+  ): Promise<DistributionalNeighbors | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<DistributionalNeighbors | null>>(
+        'engine_distributional_neighbors',
+        { versionCode, tokenId, limit }
+      );
+      this.emitPerf(`dist_sim(${versionCode})`, res.ms);
+      return res.data;
+    }
+    return this.call<DistributionalNeighbors | null>('distributional_neighbors', {
+      versionCode,
+      tokenId,
+      limit,
+    });
+  }
+
+  async getThematicGraph(
+    versionCode: string,
+    scope: ThematicScope,
+    anchorVerseId: number,
+    explicitVerseIds?: number[],
+    maxNodes = 28
+  ): Promise<ThematicFormationGraph | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<ThematicFormationGraph | null>>(
+        'engine_thematic_graph',
+        {
+          versionCode,
+          scope,
+          anchorVerseId,
+          explicitVerseIds: explicitVerseIds ?? null,
+          maxNodes,
+        }
+      );
+      this.emitPerf(`thematic_graph(${scope})`, res.ms);
+      return res.data;
+    }
+    return this.call<ThematicFormationGraph | null>('thematic_graph', {
+      versionCode,
+      scope,
+      anchorVerseId,
+      explicitVerseIds,
+      maxNodes,
     });
   }
 }

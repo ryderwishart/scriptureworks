@@ -304,6 +304,49 @@ self.onmessage = async (ev: MessageEvent) => {
         });
         break;
       }
+      case 'lexical_profile': {
+        const res = engine.lexical_profile(payload.versionCode, payload.tokenId);
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: `sfl_profile(${payload.versionCode})`, ms },
+        });
+        break;
+      }
+      case 'distributional_neighbors': {
+        const res = engine.distributional_neighbors(
+          payload.versionCode,
+          payload.tokenId,
+          payload.limit ?? 14
+        );
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: `dist_sim(${payload.versionCode})`, ms },
+        });
+        break;
+      }
+      case 'thematic_graph': {
+        const res = engine.thematic_graph(
+          payload.versionCode,
+          payload.scope,
+          payload.anchorVerseId,
+          payload.explicitVerseIds ? new Uint32Array(payload.explicitVerseIds) : undefined,
+          payload.maxNodes ?? 28
+        );
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: `thematic_graph(${payload.scope})`, ms },
+        });
+        break;
+      }
       default:
         throw new Error(`Unknown worker action: ${type}`);
     }

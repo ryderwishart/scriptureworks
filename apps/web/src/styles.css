@@ -3606,3 +3606,1180 @@ button.sw-badge:hover {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+/* ============================================================================
+ * Live Updates & Over-the-Air UI / Pack Notification Chrome
+ * ============================================================================ */
+
+@keyframes sw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: sw-spin 0.9s linear infinite;
+}
+
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: var(--fw-medium);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  -webkit-app-region: no-drag;
+}
+
+.update-pill.is-downloading {
+  cursor: pointer;
+  color: var(--semantic-blue);
+  border-color: color-mix(in oklch, var(--semantic-blue) 35%, var(--border));
+  background: color-mix(in oklch, var(--semantic-blue) 8%, var(--surface));
+}
+
+.update-pill.is-ready {
+  padding: 0 4px 0 9px;
+  border-color: color-mix(in oklch, var(--semantic-emerald) 45%, var(--border));
+  background: color-mix(in oklch, var(--semantic-emerald) 10%, var(--surface));
+}
+
+.update-pill-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.update-ready-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--semantic-emerald);
+  flex-shrink: 0;
+}
+
+.update-pill-restart {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: none;
+  background: var(--primary-solid);
+  color: var(--primary-solid-foreground);
+  font-size: 0.7rem;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.update-pill-restart:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.update-pill-restart:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.update-pill-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.update-pill-close:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.update-status-chip {
+  color: var(--semantic-emerald) !important;
+  border-color: color-mix(in oklch, var(--semantic-emerald) 45%, var(--border)) !important;
+  background: color-mix(in oklch, var(--semantic-emerald) 10%, var(--surface)) !important;
+}
+
+.updates-modal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.update-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.update-hero-card.is-ready {
+  border-color: color-mix(in oklch, var(--semantic-emerald) 42%, var(--border));
+  background: color-mix(in oklch, var(--semantic-emerald) 8%, var(--surface));
+}
+
+.update-hero-card.is-downloading {
+  border-color: color-mix(in oklch, var(--semantic-blue) 40%, var(--border));
+  background: color-mix(in oklch, var(--semantic-blue) 7%, var(--surface));
+}
+
+.update-hero-card.is-error {
+  border-color: color-mix(in oklch, var(--destructive) 42%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 7%, var(--surface));
+}
+
+.update-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.update-hero-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: var(--fw-medium);
+}
+
+.update-ic-ready,
+.update-ic-ok {
+  color: var(--semantic-emerald);
+}
+
+.update-ic-dl {
+  color: var(--semantic-blue);
+}
+
+.update-ic-err {
+  color: var(--destructive);
+}
+
+.update-notes {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--foreground);
+  white-space: pre-wrap;
+}
+
+.update-packs-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.update-err-msg {
+  font-size: 0.76rem;
+  color: var(--destructive);
+  font-family: var(--font-mono);
+}
+
+.update-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.update-trust-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+  padding: 0 2px;
+}
+
+.update-trust-row svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--semantic-emerald);
+}
+
+.update-adv-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.update-adv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* ============================================================================
+ * Free Use Bible API Library Modal & External Scholarly Lexicon Bridges
+ * ============================================================================ */
+.ext-lex-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.fbl-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fbl-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fbl-cache-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.74rem;
+  color: var(--muted-foreground);
+}
+
+.fbl-banner {
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 0.78rem;
+  border: 1px solid var(--border);
+}
+
+.fbl-banner-ok {
+  background: color-mix(in oklch, var(--semantic-emerald) 12%, var(--surface));
+  border-color: color-mix(in oklch, var(--semantic-emerald) 40%, var(--border));
+  color: var(--foreground);
+}
+
+.fbl-banner-warn {
+  background: color-mix(in oklch, var(--semantic-amber) 14%, var(--surface));
+  border-color: color-mix(in oklch, var(--semantic-amber) 45%, var(--border));
+  color: var(--foreground);
+}
+
+.fbl-section-label {
+  font-size: 0.7rem;
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-foreground);
+}
+
+.fbl-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fbl-pinned-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fbl-pinned-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fbl-pinned-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.fbl-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fbl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.fbl-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.fbl-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fbl-item-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.fbl-footnotes {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ============================================================================
+ * Corpus-Driven SFL & Monosemic Lexical Profile (Barr / Porter / Wishart)
+ * ============================================================================ */
+.sfl-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sfl-hero {
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sfl-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sfl-method-note {
+  font-size: 0.73rem;
+  line-height: 1.48;
+  color: var(--muted-foreground);
+}
+
+.sfl-card {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sfl-colloc-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sfl-colloc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: 0.78rem;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.sfl-colloc-chip:hover {
+  background: var(--accent);
+  border-color: var(--input);
+}
+
+.sfl-colloc-gloss {
+  font-size: 0.72rem;
+  color: var(--semantic-emerald);
+}
+
+.sfl-colloc-meta {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--muted-foreground);
+}
+
+.sfl-systems-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sfl-sys-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sfl-sys-name {
+  font-size: 0.71rem;
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+.sfl-bar-row {
+  display: grid;
+  grid-template-columns: minmax(115px, 145px) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.sfl-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sfl-bar-num {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--muted-foreground);
+  text-align: right;
+  min-width: 78px;
+}
+
+.sfl-gloss-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sfl-gloss-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  font-size: 0.74rem;
+}
+
+.sfl-gloss-pill span {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--muted-foreground);
+}
+
+.sfl-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.sfl-field-row:hover {
+  background: var(--accent);
+}
+
+.sfl-field-row.is-current {
+  border-color: var(--semantic-blue);
+  background: color-mix(in oklch, var(--semantic-blue) 10%, var(--background));
+}
+
+.sfl-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sfl-field-gloss {
+  flex: 1;
+  font-size: 0.73rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* ============================================================================
+ * Out-of-the-Box Distributional Similarity & Thematic Formation Graph Studio
+ * ============================================================================ */
+.dist-card {
+  border-color: color-mix(in oklch, var(--semantic-blue) 28%, var(--border));
+}
+
+.dist-glaux-box,
+.dist-live-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dist-live-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.dist-gauge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.dist-gauge-label {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.dist-meta-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.66rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+
+.dist-subhead {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted-foreground);
+  margin-bottom: 4px;
+}
+
+.dist-dag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dist-dag-col {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+}
+
+.dist-nb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dist-nb-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.dist-nb-row:hover {
+  border-color: var(--semantic-blue);
+  background: color-mix(in oklch, var(--semantic-blue) 8%, var(--background));
+}
+
+.dist-nb-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dist-nb-gloss {
+  flex: 1;
+  font-size: 0.73rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dist-nb-score {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--semantic-emerald);
+}
+
+.dist-nb-slots {
+  font-size: 0.67rem;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Thematic Graph Studio */
+.tf-studio {
+  --tf-edge-stroke: color-mix(in oklch, var(--foreground) 38%, transparent);
+  --tf-neg-stroke: #e11d48;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 64vh;
+}
+
+.tf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tf-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tf-density-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tf-density-label input[type="range"] {
+  width: 68px;
+  accent-color: var(--semantic-blue);
+}
+
+.tf-legend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.71rem;
+  color: var(--muted-foreground);
+}
+
+.tf-legend-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tf-leg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.69rem;
+}
+
+.tf-shape-rect {
+  width: 11px;
+  height: 8px;
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--semantic-blue) 22%, var(--background));
+  border: 1.5px solid var(--semantic-blue);
+}
+
+.tf-shape-ellipse {
+  width: 12px;
+  height: 8px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--semantic-emerald) 22%, var(--background));
+  border: 1.5px solid var(--semantic-emerald);
+}
+
+.tf-shape-diamond {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: color-mix(in oklch, var(--semantic-amber) 24%, var(--background));
+  border: 1.5px solid var(--semantic-amber);
+}
+
+.tf-shape-neg {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--tf-neg-stroke);
+}
+
+.tf-legend-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tf-toast {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--semantic-emerald) 16%, var(--background));
+  color: var(--semantic-emerald);
+  font-weight: 500;
+}
+
+.tf-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 295px;
+  gap: 12px;
+  min-height: 510px;
+}
+
+@media (max-width: 960px) {
+  .tf-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tf-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklch, var(--foreground) 10%, transparent) 1px, transparent 0)
+      0 0 / 22px 22px,
+    var(--background);
+  overflow: hidden;
+  min-height: 500px;
+  cursor: grab;
+  user-select: none;
+}
+
+.tf-canvas-wrap.is-dragging {
+  cursor: grabbing;
+}
+
+.tf-zoom-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  background: color-mix(in oklch, var(--surface) 92%, transparent);
+  padding: 4px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(6px);
+}
+
+.tf-empty-center {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 460px;
+  padding: 24px;
+}
+
+.tf-svg {
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+  display: block;
+}
+
+.tf-edge {
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.tf-edge.is-dim,
+.tf-node.is-dim {
+  opacity: 0.22;
+}
+
+.tf-edge-pill {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.tf-edge-pill.is-neg {
+  stroke: var(--tf-neg-stroke);
+  fill: color-mix(in oklch, #e11d48 10%, var(--background));
+}
+
+.tf-edge-label {
+  font-size: 9.5px;
+  font-family: var(--font-sans);
+  fill: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.tf-edge-label.is-neg {
+  fill: var(--tf-neg-stroke);
+  font-weight: 600;
+}
+
+.tf-node {
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.tf-node-shape {
+  stroke-width: 1.75;
+  transition: stroke-width 120ms ease, filter 120ms ease;
+}
+
+.tf-node-participant .tf-node-shape {
+  fill: color-mix(in oklch, var(--semantic-blue) 14%, var(--surface));
+  stroke: var(--semantic-blue);
+}
+
+.tf-node-process .tf-node-shape {
+  fill: color-mix(in oklch, var(--semantic-emerald) 15%, var(--surface));
+  stroke: var(--semantic-emerald);
+}
+
+.tf-node-quality .tf-node-shape {
+  fill: color-mix(in oklch, var(--semantic-amber) 17%, var(--surface));
+  stroke: var(--semantic-amber);
+}
+
+.tf-node.is-selected .tf-node-shape,
+.tf-node:hover .tf-node-shape {
+  stroke-width: 2.75;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.16));
+}
+
+.tf-node-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--foreground);
+  pointer-events: none;
+}
+
+.tf-node-gloss {
+  font-size: 10.5px;
+  font-family: var(--font-sans);
+  fill: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.tf-count-badge {
+  fill: var(--foreground);
+}
+
+.tf-count-text {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  fill: var(--background);
+  pointer-events: none;
+}
+
+.tf-inspector {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: 12px;
+  overflow-y: auto;
+  max-height: 540px;
+}
+
+.tf-insp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tf-insp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tf-insp-gloss {
+  font-size: 0.84rem;
+  color: var(--semantic-emerald);
+  font-weight: 500;
+}
+
+.tf-insp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tf-insp-section {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.tf-insp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted-foreground);
+  margin-bottom: 6px;
+}
+
+.tf-metric-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  margin-bottom: 4px;
+}
+
+.tf-metric-sub {
+  font-size: 0.69rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  margin-top: 3px;
+}
+
+.tf-abs-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.tf-abs-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--semantic-blue), var(--semantic-emerald), var(--semantic-amber));
+}
+
+.tf-proc-badge {
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in oklch, var(--semantic-emerald) 12%, var(--background));
+  border: 1px solid color-mix(in oklch, var(--semantic-emerald) 30%, var(--border));
+  font-size: 0.72rem;
+}
+
+.tf-dag-chain {
+  margin-top: 5px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.tf-subhead {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  margin: 6px 0 4px;
+  text-transform: uppercase;
+}
+
+.tf-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-mini-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.74rem;
+}
+
+.tf-mini-chip.clickable {
+  cursor: pointer;
+}
+
+.tf-mini-chip.clickable:hover {
+  border-color: var(--semantic-blue);
+  background: color-mix(in oklch, var(--semantic-blue) 10%, var(--background));
+}
+
+.tf-chip-gloss {
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tf-verse-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-verse-chip {
+  padding: 3px 7px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--semantic-blue);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.tf-verse-chip:hover {
+  background: color-mix(in oklch, var(--semantic-blue) 12%, var(--background));
+}
+
+.tf-edge-card {
+  padding: 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: center;
+}
+
+.tf-edge-card-rel {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--semantic-blue);
+}
+
+.tf-edge-card-rel.is-neg {
+  color: var(--tf-neg-stroke);
+}
+
+.tf-pattern-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tf-pattern-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.tf-pattern-row:hover {
+  border-color: var(--semantic-blue);
+}
+
+.tf-pattern-row.is-neg {
+  border-left: 3px solid var(--tf-neg-stroke);
+}
+
+.tf-pattern-gloss {
+  font-size: 0.77rem;
+  font-weight: 500;
+}
+
+.tf-pattern-orig {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.tf-pattern-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.69rem;
+  font-family: var(--font-mono);
+  color: var(--semantic-blue);
+}

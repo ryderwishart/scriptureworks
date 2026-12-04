@@ -115,6 +115,10 @@ function renderLayout(page, allPages) {
         <span class="desk-icon-box" aria-hidden="true">✍</span>
         <span>SermonPrep.doc</span>
       </a>
+      <a class="desk-icon" href="/download/#windows">
+        <span class="desk-icon-box" aria-hidden="true">🪟<span class="desk-icon-badge">WIN</span></span>
+        <span>Setup_Win.exe</span>
+      </a>
       <a class="desk-icon" href="/download/">
         <span class="desk-icon-box" aria-hidden="true">💿<span class="desk-icon-badge">MAC</span></span>
         <span>Install_Mac.dmg</span>
@@ -187,7 +191,7 @@ function renderLayout(page, allPages) {
     <div class="start-menu-rail" aria-hidden="true">ScriptureWorks 98 ✦</div>
     <ul class="start-menu-list">
       <li><a href="/app/"><strong>⚡ Launch Web App</strong><span>▸</span></a></li>
-      <li><a href="/download/"> Download for macOS<span>▸</span></a></li>
+      <li><a href="/download/">💿 Download for Mac &amp; Windows<span>▸</span></a></li>
       <li class="start-menu-sep" aria-hidden="true"></li>
       ${allPages
         .map((p) => {
@@ -213,7 +217,7 @@ function renderLayout(page, allPages) {
       <a class="taskbar-tab ${page.navKey === 'home' ? 'active' : ''}" href="/">📖 ScriptureWorks</a>
       <a class="taskbar-tab" href="/app/">⚡ Launch Web App</a>
       <a class="taskbar-tab hide-mobile ${page.navKey === 'bibleworks' ? 'active' : ''}" href="/bibleworks-alternative/">💾 BibleWorks Tribute</a>
-      <a class="taskbar-tab hide-mobile ${page.navKey === 'download' ? 'active' : ''}" href="/download/"> Download Mac</a>
+      <a class="taskbar-tab hide-mobile ${page.navKey === 'download' ? 'active' : ''}" href="/download/">💿 Mac &amp; Win</a>
     </div>
     <div class="taskbar-tray">
       <span title="100% Free &amp; Offline">✦ \$0</span>
@@ -283,7 +287,7 @@ function generateOgSvg() {
   <text x="138" y="437" fill="#dcff4a" font-family="Courier New, monospace" font-size="24" font-weight="700">&gt; .pisteuw@vpa*   |   19 Offline Packs · 0.2ms Rust Engine</text>
   <!-- Footer -->
   <text x="116" y="508" fill="#000080" font-family="Tahoma, sans-serif" font-size="24" font-weight="700">scriptureworks.app</text>
-  <text x="1076" y="508" text-anchor="end" fill="#4a4a4a" font-family="Tahoma, sans-serif" font-size="20">macOS + Web App · by ryderwishart.com</text>
+  <text x="1076" y="508" text-anchor="end" fill="#4a4a4a" font-family="Tahoma, sans-serif" font-size="20">macOS · Windows · Web App · by ryderwishart.com</text>
   <!-- Taskbar -->
   <rect x="0" y="586" width="1200" height="44" fill="#c0c0c0" stroke="#ffffff" stroke-width="2"/>
   <rect x="10" y="593" width="96" height="30" fill="#c0c0c0" stroke="#000" stroke-width="1.5"/>
@@ -319,6 +323,12 @@ function main() {
   // 2. Copy static site CSS & JS
   fs.copyFileSync(path.join(siteRoot, 'src/styles.css'), path.join(outDir, 'site.css'));
   fs.copyFileSync(path.join(siteRoot, 'src/site.js'), path.join(outDir, 'site.js'));
+
+  // 2b. Copy signed OTA updates directory (updates-dist -> dist/updates) if present
+  const updatesDist = path.join(repoRoot, 'updates-dist');
+  if (fs.existsSync(updatesDist)) {
+    copyDir(updatesDist, path.join(outDir, 'updates'));
+  }
 
   // 3. Render all SEO HTML pages
   const pages = buildPages();
@@ -388,11 +398,11 @@ Sitemap: ${SITE_URL}/sitemap.xml
   // 8. Generate llms.txt for AI search engines
   const llmsTxt = `# ScriptureWorks
 
-> A 100% free, MIT open-source, offline-friendly original-language Bible exegesis workbench for macOS and the Web — an independent tribute to BibleWorks (1992–2018), created by Ryder Wishart (https://ryderwishart.com).
+> A 100% free, MIT open-source, offline-friendly original-language Bible exegesis workbench for macOS, Windows, and the Web — an independent tribute to BibleWorks (1992–2018), created by Ryder Wishart (https://ryderwishart.com).
 
 ## Live App & Downloads
 - Live Offline Web App: ${SITE_URL}/app/
-- Download for macOS & Offline PWA: ${SITE_URL}/download/
+- Download for Windows, macOS & Offline PWA: ${SITE_URL}/download/
 - Source Code (MIT License): ${GITHUB_URL}
 - Contact: ${SUPPORT_EMAIL}
 

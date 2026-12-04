@@ -1,11 +1,15 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 import { BiblicalAtlas } from './BiblicalAtlas';
+import { FreeBibleLibraryModal } from './FreeBibleLibraryModal';
 import { ManuscriptViewer } from './ManuscriptViewer';
 import { ModalDialog } from './ModalDialog';
 import { PhrasingStudio } from './PhrasingStudio';
 import { ShareReviewModal } from './ShareReviewModal';
+import { ThematicGraphStudio } from './ThematicGraphStudio';
+import { UpdatesModal } from './UpdatesModal';
 import { Badge, StatTile } from './ui';
 import { engineClient, isTauriDesktop } from '../worker/client';
+import type { PinnedFreeTranslation } from '../worker/freeBibleApi';
 import {
   packVerseId,
   unpackVerseId,
@@ -21,6 +25,7 @@ import {
   type SearchResult,
   type SynopsisColumnView,
   type SynopsisPericope,
+  type UpdateStatus,
   type VerseHubData,
   type VerseSyntax,
   type VerseView,
@@ -53,6 +58,12 @@ interface ToolModalsProps {
   checkedHits: Set<number>;
   perfLog: PerfMetric[];
   bootMs: number;
+  updateState: UpdateStatus | null;
+  onUpdateStateChange: (s: UpdateStatus) => void;
+  pinnedFreeTranslations: PinnedFreeTranslation[];
+  onToggleFreeTranslation: (tr: PinnedFreeTranslation) => void;
+  pinnedCommentaryIds: string[];
+  onToggleCommentary: (id: string) => void;
   onApplySearchResult: (res: SearchResult) => void;
   onJumpVerse: (verseId: number) => void;
   onRunCommand: (cmd: string, targetVersion?: string) => void;
@@ -1073,6 +1084,25 @@ export function ToolModals(props: ToolModalsProps) {
         />
       </ModalDialog>
 
+      {/* 10B. THEMATIC FORMATIONS GRAPH STUDIO (LEMKE / SFL + GLAUx DAG) */}
+      <ModalDialog
+        open={props.modal === 'thematics'}
+        title="Thematic Formations & Distributional Graph Studio"
+        subtitle="Bible-wide SFL Participant–Process–Quality semantic networks with bilingual Greek/Hebrew + English glosses, GLAUx 3.71M L1 Field DAG abstraction, and verse provenance."
+        wide
+        onClose={props.onClose}
+      >
+        <ThematicGraphStudio
+          activeVersion={props.activeVersion}
+          activeVerseId={props.activeVerseId}
+          books={props.books}
+          searchResult={props.searchResult}
+          onJumpVerse={props.onJumpVerse}
+          onRunCommand={props.onRunCommand}
+          onClose={props.onClose}
+        />
+      </ModalDialog>
+
       {/* 11. OFFLINE BIBLICAL ATLAS & GEOGRAPHY */}
       <ModalDialog
         open={props.modal === 'atlas'}
@@ -1097,6 +1127,26 @@ export function ToolModals(props: ToolModalsProps) {
 
       {/* 12. SHARE & REVIEW SCRIPTUREWORKS */}
       <ShareReviewModal open={props.modal === 'share'} onClose={props.onClose} />
+
+      {/* 13. LIVE UPDATES & OVER-THE-AIR ENGINE */}
+      <UpdatesModal
+        open={props.modal === 'updates'}
+        state={props.updateState}
+        onStateChange={props.onUpdateStateChange}
+        onClose={props.onClose}
+      />
+
+      {/* 14. FREE USE BIBLE API LIBRARY (1,518 TRANSLATIONS & 26 COMMENTARIES) */}
+      <FreeBibleLibraryModal
+        open={props.modal === 'library'}
+        onClose={props.onClose}
+        books={props.books}
+        activeVerseId={props.activeVerseId}
+        pinnedTranslations={props.pinnedFreeTranslations}
+        onToggleTranslation={props.onToggleFreeTranslation}
+        pinnedCommentaries={props.pinnedCommentaryIds}
+        onToggleCommentary={props.onToggleCommentary}
+      />
     </>
   );
 }

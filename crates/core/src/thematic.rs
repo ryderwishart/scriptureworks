@@ -1,0 +1,1727 @@
+use std::collections::{HashMap, HashSet};
+use serde::{Deserialize, Serialize};
+
+use crate::canon::VerseId;
+use crate::morph::{
+    POS_ADJ, POS_ADV, POS_CONJ, POS_DET, POS_INTERJ, POS_NOUN, POS_NUM, POS_PART, POS_PREP,
+    POS_PRON, POS_SUFFIX, POS_VERB,
+};
+use crate::normalize::normalize_for_search;
+use crate::pack::{SyntaxNode, SyntaxPack, TextPack, VerseSyntax};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. Out-of-the-Box Lightweight Corpus Distributional Similarity Model
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DistributionalNeighbor {
+    pub lemma: String,
+    pub norm_lemma: String,
+    pub gloss: String,
+    pub pos: String,
+    pub freq: u32,
+    /// Shifted-PPMI cosine similarity on typed co-text + syntactic-slot vectors (0.0..1.0).
+    pub cosine: f32,
+    /// ClarkeDE asymmetric inclusion: how much of target's contexts are covered by this neighbor.
+    pub inclusion_target_in_other: f32,
+    /// ClarkeDE asymmetric inclusion: how much of this neighbor's contexts are covered by target.
+    pub inclusion_other_in_target: f32,
+    /// Top shared syntactic/co-text slots explaining why these two lexemes substitute for one another.
+    pub shared_contexts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DistributionalNeighbors {
+    pub version_code: String,
+    pub language: String,
+    pub lemma: String,
+    pub norm_lemma: String,
+    pub gloss: String,
+    pub pos: String,
+    pub freq: u32,
+    pub corpus_tokens: u32,
+    /// Shannon entropy (bits) of the target lexeme's contextual distribution.
+    pub context_entropy: f32,
+    /// Wishart (2018) Corpus Abstraction Index: 1.0 (most abstract/general) -> 10.0 (most concrete/specific).
+    pub abstraction_index: f32,
+    pub unique_contexts: u32,
+    /// Top paradigmatic substitutes by Shifted-PPMI cosine similarity.
+    pub neighbors: Vec<DistributionalNeighbor>,
+    /// Broader superordinate / hypernym candidates (target context ⊂ candidate context, higher freq).
+    pub hypernyms: Vec<DistributionalNeighbor>,
+    /// Narrower subordinate / hyponym candidates (candidate context ⊂ target context, lower freq).
+    pub hyponyms: Vec<DistributionalNeighbor>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ContextFeat {
+    Left1(u32),
+    Right1(u32),
+    Left2(u32),
+    Right2(u32),
+    VerseCo(u32),
+    Role(u32),
+    Gram(u16),
+}
+
+fn broad_pos_class(pos: u64) -> u8 {
+    match pos {
+        POS_VERB => 1,
+        POS_NOUN | POS_ADJ | POS_NUM => 2,
+        POS_ADV => 3,
+        _ => 0,
+    }
+}
+
+fn is_closed_class(pos: u64) -> bool {
+    matches!(
+        pos,
+        POS_DET | POS_CONJ | POS_PREP | POS_PRON | POS_PART | POS_INTERJ | POS_SUFFIX
+    )
+}
+
+fn pos_label(pos: u64) -> &'static str {
+    match pos {
+        POS_NOUN => "Noun",
+        POS_VERB => "Verb",
+        POS_ADJ => "Adjective",
+        POS_ADV => "Adverb",
+        POS_CONJ => "Conjunction",
+        POS_PREP => "Preposition",
+        POS_DET => "Article",
+        POS_PRON => "Pronoun",
+        POS_PART => "Particle",
+        POS_INTERJ => "Interjection",
+        POS_NUM => "Numeral",
+        POS_SUFFIX => "Suffix",
+        _ => "Word",
+    }
+}
+
+fn lemma_canonical_meta(pack: &TextPack, nlid: u32) -> (String, String, u64) {
+    let Some(tids) = pack.lemma_tokens.get(&nlid) else {
+        return (pack.s(nlid).to_string(), String::new(), 0);
+    };
+    let mut lemma = String::new();
+    let mut gloss_counts: HashMap<u32, u32> = HashMap::new();
+    let mut pos_counts: HashMap<u64, u32> = HashMap::new();
+    let step = (tids.len() / 64).max(1);
+    for &tid in tids.iter().step_by(step) {
+        let t = tid as usize;
+        if lemma.is_empty() {
+            let l = pack.s(pack.data.lemma_ids[t]);
+            if !l.is_empty() {
+                lemma = l.to_string();
+            }
+        }
+        let gid = pack.data.gloss_ids[t];
+        if gid != 0 {
+            *gloss_counts.entry(gid).or_insert(0) += 1;
+        }
+        let pos = pack.morph_bits(tid).pos();
+        if pos != 0 {
+            *pos_counts.entry(pos).or_insert(0) += 1;
+        }
+    }
+    if lemma.is_empty() {
+        lemma = pack.s(nlid).to_string();
+    }
+    let best_gloss = gloss_counts
+        .into_iter()
+        .max_by_key(|&(_, c)| c)
+        .map(|(gid, _)| clean_gloss(pack.s(gid)))
+        .unwrap_or_default();
+    let best_pos = pos_counts
+        .into_iter()
+        .max_by_key(|&(_, c)| c)
+        .map(|(p, _)| p)
+        .unwrap_or(0);
+    (lemma, best_gloss, best_pos)
+}
+
+fn collect_lemma_context(
+    pack: &TextPack,
+    tids: &[u32],
+    max_samples: usize,
+) -> (HashMap<ContextFeat, f64>, f64) {
+    let mut counts: HashMap<ContextFeat, f64> = HashMap::new();
+    let mut total_weight = 0.0f64;
+    if tids.is_empty() {
+        return (counts, total_weight);
+    }
+    let step = (tids.len() / max_samples.max(1)).max(1);
+    for &tid in tids.iter().step_by(step) {
+        let t = tid as usize;
+        let vidx = pack.data.token_verse_idx[t] as usize;
+        let span = pack.data.verses[vidx];
+        let v_start = span.token_start;
+        let v_end = span.token_start + span.token_len as u32;
+
+        // Syntactic role + grammatical frame signature
+        let role_id = pack.data.syntax_role_ids[t];
+        if role_id != 0 {
+            *counts.entry(ContextFeat::Role(role_id)).or_insert(0.0) += 1.2;
+            total_weight += 1.2;
+        }
+        let mb = pack.morph_bits(tid);
+        let gram_key = ((mb.pos() as u16) << 8)
+            | (((mb.0 >> 14) & 0x1F) as u16) << 4
+            | (((mb.0 >> 23) & 0x0F) as u16);
+        if gram_key != 0 {
+            *counts.entry(ContextFeat::Gram(gram_key)).or_insert(0.0) += 0.45;
+            total_weight += 0.45;
+        }
+
+        // Immediate positional slots L1, R1, L2, R2 within the verse
+        if tid > v_start {
+            let l1 = (tid - 1) as usize;
+            let nlid = pack.data.norm_lemma_ids[l1];
+            if nlid != 0 {
+                let p = pack.morph_bits(tid - 1).pos();
+                let w = if p == POS_DET { 0.4 } else { 1.4 };
+                *counts.entry(ContextFeat::Left1(nlid)).or_insert(0.0) += w;
+                total_weight += w;
+            }
+        }
+        if tid + 1 < v_end {
+            let r1 = (tid + 1) as usize;
+            let nlid = pack.data.norm_lemma_ids[r1];
+            if nlid != 0 {
+                let p = pack.morph_bits(tid + 1).pos();
+                let w = if p == POS_DET { 0.4 } else { 1.4 };
+                *counts.entry(ContextFeat::Right1(nlid)).or_insert(0.0) += w;
+                total_weight += w;
+            }
+        }
+        if tid >= v_start + 2 {
+            let l2 = (tid - 2) as usize;
+            let nlid = pack.data.norm_lemma_ids[l2];
+            if nlid != 0 && !is_closed_class(pack.morph_bits(tid - 2).pos()) {
+                *counts.entry(ContextFeat::Left2(nlid)).or_insert(0.0) += 0.8;
+                total_weight += 0.8;
+            }
+        }
+        if tid + 2 < v_end {
+            let r2 = (tid + 2) as usize;
+            let nlid = pack.data.norm_lemma_ids[r2];
+            if nlid != 0 && !is_closed_class(pack.morph_bits(tid + 2).pos()) {
+                *counts.entry(ContextFeat::Right2(nlid)).or_insert(0.0) += 0.8;
+                total_weight += 0.8;
+            }
+        }
+
+        // Light verse-level content co-occurrence (crucial for rare biblical lemmas)
+        let my_nlid = pack.data.norm_lemma_ids[t];
+        for other_tid in v_start..v_end {
+            if other_tid == tid {
+                continue;
+            }
+            let ot = other_tid as usize;
+            let onlid = pack.data.norm_lemma_ids[ot];
+            if onlid == 0 || onlid == my_nlid {
+                continue;
+            }
+            if !is_closed_class(pack.morph_bits(other_tid).pos()) {
+                *counts.entry(ContextFeat::VerseCo(onlid)).or_insert(0.0) += 0.35;
+                total_weight += 0.35;
+            }
+        }
+    }
+    (counts, total_weight)
+}
+
+fn to_ppmi_vec(
+    raw: &HashMap<ContextFeat, f64>,
+    lemma_freq: f64,
+    total_tokens: f64,
+    pack: &TextPack,
+) -> (HashMap<ContextFeat, f64>, f64, f64) {
+    let mut vec: HashMap<ContextFeat, f64> = HashMap::with_capacity(raw.len());
+    let mut norm_sq = 0.0f64;
+    let mut sum_w = 0.0f64;
+    let p_target = (lemma_freq + 1.0) / (total_tokens + 10.0);
+
+    for (&feat, &w) in raw {
+        let feat_df = match feat {
+            ContextFeat::Left1(nl)
+            | ContextFeat::Right1(nl)
+            | ContextFeat::Left2(nl)
+            | ContextFeat::Right2(nl)
+            | ContextFeat::VerseCo(nl) => pack
+                .lemma_tokens
+                .get(&nl)
+                .map(|v| v.len() as f64)
+                .unwrap_or(10.0),
+            ContextFeat::Role(_) | ContextFeat::Gram(_) => total_tokens * 0.08,
+        };
+        let p_feat = (feat_df + 1.0) / (total_tokens + 10.0);
+        let p_joint = w / (total_tokens + 10.0);
+        // Shifted PPMI (log2 + smooth shift) so low-frequency Biblical slots remain positive and discriminative
+        let pmi = (p_joint / (p_target * p_feat).max(1e-12)).log2() + 1.5;
+        let ppmi = pmi.max(0.05) * (1.0 + w.ln_1p());
+        vec.insert(feat, ppmi);
+        norm_sq += ppmi * ppmi;
+        sum_w += ppmi;
+    }
+    (vec, norm_sq.sqrt(), sum_w)
+}
+
+fn format_shared_context(pack: &TextPack, feat: ContextFeat) -> Option<String> {
+    let (prefix, nlid) = match feat {
+        ContextFeat::Left1(n) => ("← ", n),
+        ContextFeat::Right1(n) => ("→ ", n),
+        ContextFeat::Left2(n) => ("↞ ", n),
+        ContextFeat::Right2(n) => ("↠ ", n),
+        ContextFeat::VerseCo(n) => ("≈ ", n),
+        ContextFeat::Role(r) => {
+            let s = pack.s(r);
+            return if s.is_empty() {
+                None
+            } else {
+                Some(format!("role:{s}"))
+            };
+        }
+        ContextFeat::Gram(_) => return None,
+    };
+    let (lemma, gloss, _) = lemma_canonical_meta(pack, nlid);
+    if gloss.is_empty() {
+        Some(format!("{prefix}{lemma}"))
+    } else {
+        Some(format!("{prefix}{lemma} ({gloss})"))
+    }
+}
+
+/// Computes out-of-the-box lightweight distributional similarity (Shifted-PPMI cosine +
+/// asymmetric ClarkeDE hypernym/hyponym inclusion + Wishart Abstraction Index) directly
+/// from any loaded TextPack (Hebrew WLC, Greek N1904/LXX/SRGNT, or English).
+pub fn compute_distributional_neighbors(
+    pack: &TextPack,
+    token_id: u32,
+    limit: usize,
+) -> Option<DistributionalNeighbors> {
+    let t = token_id as usize;
+    if t >= pack.data.surface_ids.len() {
+        return None;
+    }
+    let target_nlid = pack.data.norm_lemma_ids[t];
+    if target_nlid == 0 {
+        return None;
+    }
+    let target_tids = pack.lemma_tokens.get(&target_nlid)?;
+    let target_freq = target_tids.len() as u32;
+    let total_tokens = pack.data.surface_ids.len() as f64;
+
+    let (target_lemma, target_gloss, target_pos) = lemma_canonical_meta(pack, target_nlid);
+    let target_broad = broad_pos_class(target_pos);
+    let norm_lemma = pack.s(target_nlid).to_string();
+
+    // 1. Build target context vector (bounded sample for O(1) latency on ultra-high-freq words)
+    let (target_raw, target_total_w) = collect_lemma_context(pack, target_tids, 900);
+    if target_raw.is_empty() {
+        return None;
+    }
+
+    // Shannon entropy H_ctx of target's contextual distribution
+    let mut entropy = 0.0f64;
+    if target_total_w > 0.0 {
+        for &w in target_raw.values() {
+            let p = w / target_total_w;
+            if p > 0.0 {
+                entropy -= p * p.log2();
+            }
+        }
+    }
+
+    let (target_vec, target_norm, target_sum) =
+        to_ppmi_vec(&target_raw, target_freq as f64, total_tokens, pack);
+
+    // 2. Discover candidate paradigmatic substitutes via top discriminative context slots (fast inverted lookup!)
+    let mut ranked_feats: Vec<(ContextFeat, f64)> = target_vec
+        .iter()
+        .filter(|(f, _)| {
+            matches!(
+                f,
+                ContextFeat::Left1(_)
+                    | ContextFeat::Right1(_)
+                    | ContextFeat::Left2(_)
+                    | ContextFeat::Right2(_)
+                    | ContextFeat::VerseCo(_)
+            )
+        })
+        .map(|(&f, &w)| (f, w))
+        .collect();
+    ranked_feats.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+    let mut candidate_hits: HashMap<u32, f64> = HashMap::new();
+    for (feat, feat_weight) in ranked_feats.into_iter().take(36) {
+        let (ctx_nlid, offset, is_verse_co): (u32, i32, bool) = match feat {
+            ContextFeat::Left1(n) => (n, 1, false),   // ctx is to the left of target -> target is at ctx + 1
+            ContextFeat::Right1(n) => (n, -1, false), // ctx is to the right of target -> target is at ctx - 1
+            ContextFeat::Left2(n) => (n, 2, false),
+            ContextFeat::Right2(n) => (n, -2, false),
+            ContextFeat::VerseCo(n) => (n, 0, true),
+            _ => continue,
+        };
+        let Some(ctx_tids) = pack.lemma_tokens.get(&ctx_nlid) else {
+            continue;
+        };
+        // Skip ultra-frequent stop-words during candidate expansion if they occur >15,000 times
+        let step = (ctx_tids.len() / 1200).max(1);
+        for &ctid in ctx_tids.iter().step_by(step) {
+            let ct = ctid as usize;
+            let vidx = pack.data.token_verse_idx[ct] as usize;
+            let span = pack.data.verses[vidx];
+            let v_start = span.token_start;
+            let v_end = span.token_start + span.token_len as u32;
+
+            if is_verse_co {
+                for otid in v_start..v_end {
+                    let onlid = pack.data.norm_lemma_ids[otid as usize];
+                    if onlid == 0 || onlid == target_nlid || onlid == ctx_nlid {
+                        continue;
+                    }
+                    let opos = pack.morph_bits(otid).pos();
+                    if is_closed_class(opos) {
+                        continue;
+                    }
+                    if target_broad != 0 && broad_pos_class(opos) != target_broad {
+                        continue;
+                    }
+                    *candidate_hits.entry(onlid).or_insert(0.0) += feat_weight * 0.25;
+                }
+            } else {
+                let cand_pos_i64 = ctid as i64 + offset as i64;
+                if cand_pos_i64 < v_start as i64 || cand_pos_i64 >= v_end as i64 {
+                    continue;
+                }
+                let cand_tid = cand_pos_i64 as u32;
+                let cnlid = pack.data.norm_lemma_ids[cand_tid as usize];
+                if cnlid == 0 || cnlid == target_nlid {
+                    continue;
+                }
+                let cpos = pack.morph_bits(cand_tid).pos();
+                if is_closed_class(cpos) && !is_closed_class(target_pos) {
+                    continue;
+                }
+                if target_broad != 0 && broad_pos_class(cpos) != target_broad {
+                    continue;
+                }
+                *candidate_hits.entry(cnlid).or_insert(0.0) += feat_weight;
+            }
+        }
+    }
+
+    let mut top_candidates: Vec<(u32, f64)> = candidate_hits.into_iter().collect();
+    top_candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
+    top_candidates.truncate(120);
+
+    // 3. Score each candidate with Shifted-PPMI Cosine + ClarkeDE Asymmetric Inclusion
+    let mut scored: Vec<DistributionalNeighbor> = Vec::with_capacity(top_candidates.len());
+    for (cnlid, _) in top_candidates {
+        let Some(ctids) = pack.lemma_tokens.get(&cnlid) else {
+            continue;
+        };
+        if ctids.len() < 2 && target_freq >= 5 {
+            continue;
+        }
+        let (cand_raw, _) = collect_lemma_context(pack, ctids, 550);
+        let (cand_vec, cand_norm, cand_sum) =
+            to_ppmi_vec(&cand_raw, ctids.len() as f64, total_tokens, pack);
+        if cand_norm <= 1e-9 || target_norm <= 1e-9 {
+            continue;
+        }
+
+        let mut dot = 0.0f64;
+        let mut min_overlap = 0.0f64;
+        let mut shared_scored: Vec<(ContextFeat, f64)> = Vec::new();
+        for (&feat, &tw) in &target_vec {
+            if let Some(&cw) = cand_vec.get(&feat) {
+                dot += tw * cw;
+                min_overlap += tw.min(cw);
+                if !matches!(feat, ContextFeat::Gram(_)) {
+                    shared_scored.push((feat, tw * cw));
+                }
+            }
+        }
+        let cosine = (dot / (target_norm * cand_norm)).clamp(0.0, 1.0);
+        if cosine < 0.03 {
+            continue;
+        }
+        let inc_t_in_c = if target_sum > 1e-9 {
+            (min_overlap / target_sum).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let inc_c_in_t = if cand_sum > 1e-9 {
+            (min_overlap / cand_sum).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        shared_scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut shared_contexts: Vec<String> = Vec::new();
+        let mut seen_ctx = HashSet::new();
+        for (f, _) in shared_scored {
+            if let Some(lbl) = format_shared_context(pack, f) {
+                if seen_ctx.insert(lbl.clone()) {
+                    shared_contexts.push(lbl);
+                    if shared_contexts.len() >= 3 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let (clemma, cgloss, cpos) = lemma_canonical_meta(pack, cnlid);
+        scored.push(DistributionalNeighbor {
+            lemma: clemma,
+            norm_lemma: pack.s(cnlid).to_string(),
+            gloss: cgloss,
+            pos: pos_label(cpos).to_string(),
+            freq: ctids.len() as u32,
+            cosine: cosine as f32,
+            inclusion_target_in_other: inc_t_in_c as f32,
+            inclusion_other_in_target: inc_c_in_t as f32,
+            shared_contexts,
+        });
+    }
+
+    scored.sort_by(|a, b| b.cosine.total_cmp(&a.cosine));
+
+    // Wishart (2018) Corpus Abstraction Index: lower = more abstract/general, higher = more concrete/specific.
+    // Combines contextual entropy, frequency generality, and mean top-10 neighbor similarity.
+    let top_n_sim = scored.iter().take(10).map(|n| n.cosine as f64).sum::<f64>()
+        / (scored.len().min(10).max(1) as f64);
+    let freq_gen = (target_freq as f64 + 1.0).log2(); // 1..14
+    let ent_gen = entropy.min(11.0); // 0..11
+    let generality = (0.45 * (freq_gen / 11.0).clamp(0.0, 1.0)
+        + 0.40 * (ent_gen / 9.5).clamp(0.0, 1.0)
+        + 0.15 * (1.0 - top_n_sim).clamp(0.0, 1.0))
+    .clamp(0.0, 1.0);
+    let abstraction_index = (1.0 + (1.0 - generality) * 9.0) as f32;
+
+    // Asymmetric hypernyms (broader superordinates) & hyponyms (narrower subordinates)
+    let mut hypernyms: Vec<DistributionalNeighbor> = scored
+        .iter()
+        .filter(|n| {
+            n.freq > target_freq
+                && n.inclusion_target_in_other > n.inclusion_other_in_target + 0.02
+                && n.cosine >= 0.06
+        })
+        .cloned()
+        .collect();
+    hypernyms.sort_by(|a, b| {
+        let sa = a.inclusion_target_in_other * (a.cosine + 0.2);
+        let sb = b.inclusion_target_in_other * (b.cosine + 0.2);
+        sb.total_cmp(&sa)
+    });
+    hypernyms.truncate(6);
+
+    let mut hyponyms: Vec<DistributionalNeighbor> = scored
+        .iter()
+        .filter(|n| {
+            n.freq < target_freq
+                && n.inclusion_other_in_target > n.inclusion_target_in_other + 0.02
+                && n.cosine >= 0.06
+        })
+        .cloned()
+        .collect();
+    hyponyms.sort_by(|a, b| {
+        let sa = a.inclusion_other_in_target * (a.cosine + 0.2);
+        let sb = b.inclusion_other_in_target * (b.cosine + 0.2);
+        sb.total_cmp(&sa)
+    });
+    hyponyms.truncate(8);
+
+    scored.truncate(limit.clamp(4, 30));
+
+    Some(DistributionalNeighbors {
+        version_code: pack.data.manifest.code.clone(),
+        language: pack.data.manifest.language.clone(),
+        lemma: target_lemma,
+        norm_lemma,
+        gloss: target_gloss,
+        pos: pos_label(target_pos).to_string(),
+        freq: target_freq,
+        corpus_tokens: pack.data.surface_ids.len() as u32,
+        context_entropy: entropy as f32,
+        abstraction_index,
+        unique_contexts: target_raw.len() as u32,
+        neighbors: scored,
+        hypernyms,
+        hyponyms,
+    })
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. Bible-Wide Thematic Formation Graph Extractor (Lemke / SFL Grammar)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerseRefProvenance {
+    pub verse_id: u32,
+    pub reference: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThematicNode {
+    pub id: String,
+    pub lemma: String,
+    pub norm_lemma: String,
+    pub gloss: String,
+    /// SFL shape grammar: "participant" (rectangle), "process" (ellipse), "quality" (diamond).
+    pub kind: String,
+    pub count: u32,
+    pub degree: u32,
+    pub sample_token_id: Option<u32>,
+    pub verses: Vec<VerseRefProvenance>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThematicEdge {
+    pub id: String,
+    pub source: String,
+    pub target: String,
+    /// Readable SFL/Lemke semantic relation (e.g., "Actor", "Goal", "Recipient", "Attribute", "in").
+    pub relation: String,
+    pub role_code: String,
+    pub negated: bool,
+    pub weight: u32,
+    pub verses: Vec<VerseRefProvenance>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThematicPatternSummary {
+    pub label: String,
+    pub gloss_summary: String,
+    pub weight: u32,
+    pub negated: bool,
+    pub sample_verse_id: u32,
+    pub sample_reference: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ThematicFormationGraph {
+    pub version_code: String,
+    pub language: String,
+    pub total_verses: u32,
+    pub total_clauses: u32,
+    pub used_syntax_trees: bool,
+    pub nodes: Vec<ThematicNode>,
+    pub edges: Vec<ThematicEdge>,
+    pub top_formations: Vec<ThematicPatternSummary>,
+}
+
+#[derive(Debug, Clone)]
+struct ExtractedLexeme {
+    lemma: String,
+    norm_lemma: String,
+    gloss: String,
+    kind: &'static str, // "participant" | "process" | "quality"
+}
+
+struct NodeAcc {
+    lemma: String,
+    norm_lemma: String,
+    kind: &'static str,
+    gloss_counts: HashMap<String, u32>,
+    count: u32,
+    verses: Vec<VerseRefProvenance>,
+    verse_seen: HashSet<u32>,
+}
+
+struct EdgeAcc {
+    source: String,
+    target: String,
+    relation: String,
+    role_code: String,
+    negated: bool,
+    weight: u32,
+    verses: Vec<VerseRefProvenance>,
+    verse_seen: HashSet<u32>,
+}
+
+struct GraphBuilder {
+    nodes: HashMap<String, NodeAcc>,
+    edges: HashMap<String, EdgeAcc>,
+    total_clauses: u32,
+}
+
+impl GraphBuilder {
+    fn new() -> Self {
+        Self {
+            nodes: HashMap::new(),
+            edges: HashMap::new(),
+            total_clauses: 0,
+        }
+    }
+
+    fn add_node(&mut self, lex: &ExtractedLexeme, vid: u32, reference: &str) -> String {
+        let id = format!("{}:{}", lex.kind, lex.norm_lemma);
+        let entry = self.nodes.entry(id.clone()).or_insert_with(|| NodeAcc {
+            lemma: lex.lemma.clone(),
+            norm_lemma: lex.norm_lemma.clone(),
+            kind: lex.kind,
+            gloss_counts: HashMap::new(),
+            count: 0,
+            verses: Vec::new(),
+            verse_seen: HashSet::new(),
+        });
+        entry.count += 1;
+        if !lex.gloss.is_empty() {
+            *entry.gloss_counts.entry(lex.gloss.clone()).or_insert(0) += 1;
+        }
+        if entry.verse_seen.insert(vid) && entry.verses.len() < 24 {
+            entry.verses.push(VerseRefProvenance {
+                verse_id: vid,
+                reference: reference.to_string(),
+            });
+        }
+        id
+    }
+
+    fn add_edge(
+        &mut self,
+        source: &ExtractedLexeme,
+        target: &ExtractedLexeme,
+        relation: &str,
+        role_code: &str,
+        negated: bool,
+        vid: u32,
+        reference: &str,
+    ) {
+        if source.norm_lemma.is_empty()
+            || target.norm_lemma.is_empty()
+            || (source.norm_lemma == target.norm_lemma && source.kind == target.kind)
+        {
+            return;
+        }
+        let src_id = self.add_node(source, vid, reference);
+        let tgt_id = self.add_node(target, vid, reference);
+        let edge_id = format!(
+            "{src_id}->{tgt_id}:{relation}:{}",
+            if negated { "neg" } else { "pos" }
+        );
+        let e = self.edges.entry(edge_id).or_insert_with(|| EdgeAcc {
+            source: src_id,
+            target: tgt_id,
+            relation: relation.to_string(),
+            role_code: role_code.to_string(),
+            negated,
+            weight: 0,
+            verses: Vec::new(),
+            verse_seen: HashSet::new(),
+        });
+        e.weight += 1;
+        if e.verse_seen.insert(vid) && e.verses.len() < 16 {
+            e.verses.push(VerseRefProvenance {
+                verse_id: vid,
+                reference: reference.to_string(),
+            });
+        }
+    }
+}
+
+fn clean_gloss(raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .trim_matches(|c: char| matches!(c, '[' | ']' | '(' | ')' | ',' | ';' | '.'));
+    // Strip leading "to " on overly verbose glosses only if very long; keep crisp English gloss
+    let first = trimmed.split(';').next().unwrap_or(trimmed).trim();
+    if first.len() > 28 {
+        first.chars().take(27).collect::<String>() + "…"
+    } else {
+        first.to_string()
+    }
+}
+
+fn is_negative_lemma(norm: &str, gloss: &str) -> bool {
+    matches!(
+        norm,
+        "ου" | "ουκ"
+            | "ουχ"
+            | "μη"
+            | "ουδεισ"
+            | "μηδεισ"
+            | "ουδε"
+            | "μηδε"
+            | "ουτε"
+            | "μητε"
+            | "ουκετι"
+            | "μηκετι"
+            | "ουπω"
+            | "ουδεποτε"
+            | "לא"
+            | "אל"
+            | "אין"
+            | "בלתי"
+            | "בל"
+    ) || matches!(gloss.to_ascii_lowercase().as_str(), "not" | "no" | "never" | "neither")
+}
+
+fn is_copula_lemma(norm: &str) -> bool {
+    matches!(norm, "ειμι" | "γινομαι" | "υπαρχω" | "היה")
+}
+
+fn is_skip_greek_stop(norm: &str, morph: &str) -> bool {
+    if matches!(
+        norm,
+        "ο" | "και"
+            | "δε"
+            | "γαρ"
+            | "ουν"
+            | "αλλα"
+            | "οτι"
+            | "ινα"
+            | "τε"
+            | "μεν"
+            | "ει"
+            | "ωσ"
+            | "η"
+            | "οσ"
+            | "οστις"
+            | "ου"
+            | "μη"
+    ) {
+        return true;
+    }
+    let m = morph.to_ascii_uppercase();
+    m.starts_with("T-") || m.starts_with("CONJ") || m.starts_with("PREP") || m.starts_with("PRT")
+}
+
+fn is_skip_hebrew_stop(norm: &str, rule: &str) -> bool {
+    if matches!(
+        norm,
+        "ו" | "ה" | "את" | "אשר" | "כי" | "לא" | "אל" | "ב" | "ל" | "כ" | "מ" | "מן" | "על" | "עם"
+    ) {
+        return true;
+    }
+    rule.starts_with("art")
+        || rule.starts_with("conj")
+        || rule.starts_with("prep")
+        || rule.starts_with("particle")
+        || rule.starts_with("interj")
+}
+
+fn is_pronoun_node(node: &SyntaxNode, lang: &str) -> bool {
+    if lang == "heb" {
+        node.rule.starts_with("pron") || node.morph.contains("Pp") || node.morph.contains("Pd")
+    } else {
+        let m = node.morph.to_ascii_uppercase();
+        m.starts_with("P-")
+            || m.starts_with("D-")
+            || m.starts_with("R-")
+            || m.starts_with("F-")
+            || m.starts_with("C-")
+            || m.starts_with("K-")
+    }
+}
+
+fn node_kind_from_syntax(node: &SyntaxNode, lang: &str) -> Option<&'static str> {
+    if lang == "heb" {
+        if node.role == "v" || node.rule.starts_with("verb") {
+            Some("process")
+        } else if node.rule.starts_with("adj") || node.role == "adv" || node.rule.starts_with("adv") {
+            Some("quality")
+        } else if node.rule.starts_with("noun")
+            || node.rule.starts_with("subs")
+            || node.rule.starts_with("pron")
+            || node.rule.starts_with("num")
+        {
+            Some("participant")
+        } else {
+            None
+        }
+    } else {
+        let m = node.morph.to_ascii_uppercase();
+        if m.starts_with("V-") || node.role == "v" || node.role == "vc" {
+            Some("process")
+        } else if m.starts_with("A-") || m.starts_with("ADV") || node.role == "adv" {
+            Some("quality")
+        } else if m.starts_with("N-")
+            || m.starts_with("P-")
+            || m.starts_with("D-")
+            || m.starts_with("R-")
+        {
+            Some("participant")
+        } else {
+            None
+        }
+    }
+}
+
+fn index_xml_lexemes(
+    node: &SyntaxNode,
+    lang: &str,
+    xml_map: &mut HashMap<String, ExtractedLexeme>,
+) {
+    if node.node_type == "w" {
+        if !node.xml_id.is_empty() && !node.lemma.is_empty() && !is_pronoun_node(node, lang) {
+            let norm = normalize_for_search(lang, &node.lemma);
+            let skip = if lang == "heb" {
+                is_skip_hebrew_stop(&norm, &node.rule)
+            } else {
+                is_skip_greek_stop(&norm, &node.morph)
+            };
+            if !skip && !norm.is_empty() {
+                if let Some(kind) = node_kind_from_syntax(node, lang) {
+                    xml_map.insert(
+                        node.xml_id.clone(),
+                        ExtractedLexeme {
+                            lemma: node.lemma.clone(),
+                            norm_lemma: norm,
+                            gloss: clean_gloss(&node.gloss),
+                            kind,
+                        },
+                    );
+                }
+            }
+        }
+        return;
+    }
+    for c in &node.children {
+        index_xml_lexemes(c, lang, xml_map);
+    }
+}
+
+fn resolve_xml_ref(
+    ref_str: &str,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+) -> Option<ExtractedLexeme> {
+    for part in ref_str.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+        let clean = part.trim();
+        if clean.is_empty() {
+            continue;
+        }
+        if let Some(lex) = xml_map.get(clean) {
+            return Some(lex.clone());
+        }
+        // MACULA Hebrew xml_id sometimes has an 'o' prefix or omits it in frame refs
+        let alt = format!("o{clean}");
+        if let Some(lex) = xml_map.get(&alt) {
+            return Some(lex.clone());
+        }
+    }
+    None
+}
+
+fn lexeme_from_word(
+    w: &SyntaxNode,
+    lang: &str,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+    fallback_kind: Option<&'static str>,
+) -> Option<ExtractedLexeme> {
+    // If pronoun with resolved antecedent in scope, promote to the referent entity!
+    if is_pronoun_node(w, lang) && !w.referent.is_empty() {
+        if let Some(mut resolved) = resolve_xml_ref(&w.referent, xml_map) {
+            resolved.kind = "participant";
+            return Some(resolved);
+        }
+    }
+    let norm = normalize_for_search(lang, &w.lemma);
+    if norm.is_empty() {
+        return None;
+    }
+    let skip = if lang == "heb" {
+        is_skip_hebrew_stop(&norm, &w.rule)
+    } else {
+        is_skip_greek_stop(&norm, &w.morph)
+    };
+    if skip {
+        return None;
+    }
+    let kind = node_kind_from_syntax(w, lang).or(fallback_kind)?;
+    let gloss = clean_gloss(&w.gloss);
+    // Skip generic unresolved pronouns unless no antecedent exists AND it's a meaningful deictic (I/you/we)
+    if is_pronoun_node(w, lang) {
+        let gl = gloss.to_ascii_lowercase();
+        if !matches!(gl.as_str(), "i" | "me" | "we" | "us" | "you" | "myself") {
+            return None;
+        }
+    }
+    Some(ExtractedLexeme {
+        lemma: w.lemma.clone(),
+        norm_lemma: norm,
+        gloss,
+        kind,
+    })
+}
+
+/// Collects direct words belonging to a constituent without descending into nested clauses (`cl`).
+fn collect_constituent_words<'a>(node: &'a SyntaxNode, out: &mut Vec<&'a SyntaxNode>) {
+    if node.node_type == "w" {
+        out.push(node);
+        return;
+    }
+    for c in &node.children {
+        if c.node_type == "cl" {
+            continue;
+        }
+        collect_constituent_words(c, out);
+    }
+}
+
+/// Picks the semantic head lexeme of a Greek constituent (`np`, `pp`, `vp`, `ap`, `advp`, or `w`),
+/// plus any preposition gloss (for `pp`) and genitive/adjective modifier lexemes!
+fn analyze_greek_constituent(
+    node: &SyntaxNode,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+    preferred_kind: &'static str,
+) -> (Option<ExtractedLexeme>, Option<String>, Vec<(ExtractedLexeme, &'static str)>) {
+    let mut words = Vec::new();
+    collect_constituent_words(node, &mut words);
+    if words.is_empty() {
+        return (None, None, Vec::new());
+    }
+
+    let mut prep_gloss: Option<String> = None;
+    let mut head: Option<ExtractedLexeme> = None;
+    let mut modifiers: Vec<(ExtractedLexeme, &'static str)> = Vec::new();
+
+    // First pass: capture leading preposition if any
+    for &w in &words {
+        if w.morph.to_ascii_uppercase().starts_with("PREP") && prep_gloss.is_none() {
+            let g = clean_gloss(&w.gloss);
+            if !g.is_empty() {
+                prep_gloss = Some(g);
+            }
+        }
+    }
+
+    // Second pass: prefer explicit noun/verb head over adjectives/pronouns
+    for &w in &words {
+        if let Some(lex) = lexeme_from_word(w, "grc", xml_map, Some(preferred_kind)) {
+            if head.is_none() {
+                if preferred_kind == "process" && lex.kind == "process" {
+                    head = Some(lex);
+                    continue;
+                } else if preferred_kind == "participant"
+                    && lex.kind == "participant"
+                    && !is_pronoun_node(w, "grc")
+                {
+                    head = Some(lex);
+                    continue;
+                } else if preferred_kind == "quality" {
+                    head = Some(lex);
+                    continue;
+                }
+            }
+            // Collect genitive noun or adjective modifiers inside NPs
+            if head.is_some() {
+                let m = w.morph.to_ascii_uppercase();
+                if m.starts_with("A-") {
+                    modifiers.push((
+                        ExtractedLexeme {
+                            kind: "quality",
+                            ..lex
+                        },
+                        "Quality",
+                    ));
+                } else if m.starts_with("N-") && m.contains("-G") {
+                    modifiers.push((
+                        ExtractedLexeme {
+                            kind: "participant",
+                            ..lex
+                        },
+                        "of",
+                    ));
+                }
+            }
+        }
+    }
+
+    // Fallback head if only an adjective or deictic pronoun was present
+    if head.is_none() {
+        for &w in &words {
+            if let Some(mut lex) = lexeme_from_word(w, "grc", xml_map, Some(preferred_kind)) {
+                if preferred_kind == "participant" && lex.kind == "quality" {
+                    // Substantival adjective (e.g. "the righteous", "the good") acts as participant
+                    lex.kind = "participant";
+                }
+                head = Some(lex);
+                break;
+            }
+        }
+    }
+
+    (head, prep_gloss, modifiers)
+}
+
+fn extract_greek_syntax_clauses(
+    node: &SyntaxNode,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+    vid: u32,
+    reference: &str,
+    gb: &mut GraphBuilder,
+) {
+    // Recurse into child clauses first / as well
+    let is_clause = node.node_type == "cl"
+        || node.children.iter().any(|c| matches!(c.role.as_str(), "v" | "vc" | "s" | "o" | "p"));
+
+    if is_clause {
+        gb.total_clauses += 1;
+        let mut clause_negated = false;
+        let mut process: Option<(ExtractedLexeme, &SyntaxNode)> = None;
+        let mut subjects: Vec<ExtractedLexeme> = Vec::new();
+        let mut objects: Vec<ExtractedLexeme> = Vec::new();
+        let mut recipients: Vec<ExtractedLexeme> = Vec::new();
+        let mut predicates: Vec<ExtractedLexeme> = Vec::new();
+        let mut circumstances: Vec<(ExtractedLexeme, String)> = Vec::new();
+
+        for child in &node.children {
+            if child.node_type == "cl" {
+                continue;
+            }
+            // Check negation in direct words
+            let mut cw = Vec::new();
+            collect_constituent_words(child, &mut cw);
+            for w in &cw {
+                let norm = normalize_for_search("grc", &w.lemma);
+                if is_negative_lemma(&norm, &w.gloss) {
+                    clause_negated = true;
+                }
+            }
+
+            match child.role.as_str() {
+                "v" | "vc" => {
+                    let (h, _, _) = analyze_greek_constituent(child, xml_map, "process");
+                    if let Some(mut lex) = h {
+                        lex.kind = "process";
+                        let verb_word = cw.iter().copied().find(|w| {
+                            w.morph.to_ascii_uppercase().starts_with("V-") || w.role == "v" || w.role == "vc"
+                        }).unwrap_or(child);
+                        process = Some((lex, verb_word));
+                    }
+                }
+                "s" => {
+                    let (h, _, mods) = analyze_greek_constituent(child, xml_map, "participant");
+                    if let Some(lex) = h {
+                        for (m, rel) in mods {
+                            gb.add_edge(&lex, &m, rel, "mod", false, vid, reference);
+                        }
+                        subjects.push(lex);
+                    }
+                }
+                "o" | "o2" => {
+                    let (h, _, mods) = analyze_greek_constituent(child, xml_map, "participant");
+                    if let Some(lex) = h {
+                        for (m, rel) in mods {
+                            gb.add_edge(&lex, &m, rel, "mod", false, vid, reference);
+                        }
+                        objects.push(lex);
+                    }
+                }
+                "io" => {
+                    let (h, _, mods) = analyze_greek_constituent(child, xml_map, "participant");
+                    if let Some(lex) = h {
+                        for (m, rel) in mods {
+                            gb.add_edge(&lex, &m, rel, "mod", false, vid, reference);
+                        }
+                        recipients.push(lex);
+                    }
+                }
+                "p" => {
+                    let (h, prep, mods) = analyze_greek_constituent(child, xml_map, "quality");
+                    if let Some(lex) = h {
+                        for (m, rel) in mods {
+                            gb.add_edge(&lex, &m, rel, "mod", false, vid, reference);
+                        }
+                        if let Some(pg) = prep {
+                            circumstances.push((lex, pg));
+                        } else {
+                            predicates.push(lex);
+                        }
+                    }
+                }
+                "adv" => {
+                    let (h, prep, mods) = analyze_greek_constituent(child, xml_map, "quality");
+                    if let Some(lex) = h {
+                        for (m, rel) in mods {
+                            gb.add_edge(&lex, &m, rel, "mod", false, vid, reference);
+                        }
+                        let lbl = prep.unwrap_or_else(|| "Circumstance".to_string());
+                        circumstances.push((lex, lbl));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Resolve implicit subject from verb's `subjref` if no explicit subject was found
+        if subjects.is_empty() {
+            if let Some((_, vnode)) = &process {
+                if !vnode.subjref.is_empty() {
+                    if let Some(mut imp_s) = resolve_xml_ref(&vnode.subjref, xml_map) {
+                        imp_s.kind = "participant";
+                        subjects.push(imp_s);
+                    }
+                }
+            }
+        }
+
+        if let Some((proc_lex, _)) = process {
+            let is_cop = is_copula_lemma(&proc_lex.norm_lemma);
+            if is_cop && !subjects.is_empty() && !predicates.is_empty() {
+                // Direct SFL Relational attribution: Subject —[is / Attribute]→ Predicate (cleaner & richer!)
+                for s in &subjects {
+                    for p in &predicates {
+                        gb.add_edge(s, p, "is / Attribute", "p", clause_negated, vid, reference);
+                    }
+                }
+                for (c, lbl) in &circumstances {
+                    for s in &subjects {
+                        gb.add_edge(s, c, lbl, "adv", clause_negated, vid, reference);
+                    }
+                }
+            } else {
+                // Verbal process clause: Participant —[Actor]→ Process —[Goal/Recipient/Circumstance]→ Participant/Quality
+                for s in &subjects {
+                    gb.add_edge(s, &proc_lex, "Actor", "s", clause_negated, vid, reference);
+                }
+                for o in &objects {
+                    gb.add_edge(&proc_lex, o, "Goal", "o", clause_negated, vid, reference);
+                }
+                for io in &recipients {
+                    gb.add_edge(&proc_lex, io, "Recipient", "io", clause_negated, vid, reference);
+                }
+                for p in &predicates {
+                    gb.add_edge(&proc_lex, p, "Attribute", "p", clause_negated, vid, reference);
+                }
+                for (c, lbl) in &circumstances {
+                    gb.add_edge(&proc_lex, c, lbl, "adv", clause_negated, vid, reference);
+                }
+            }
+        } else if !subjects.is_empty() && !predicates.is_empty() {
+            // Verbless Greek nominal clause (e.g., μακάριοι οἱ πτωχοί)
+            for s in &subjects {
+                for p in &predicates {
+                    gb.add_edge(s, p, "is / Attribute", "p", clause_negated, vid, reference);
+                }
+            }
+        }
+    }
+
+    for child in &node.children {
+        if child.node_type != "w" {
+            extract_greek_syntax_clauses(child, xml_map, vid, reference, gb);
+        }
+    }
+}
+
+fn parse_hebrew_frame_args(
+    frame: &str,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+) -> Vec<(&'static str, &'static str, ExtractedLexeme)> {
+    // MACULA Hebrew frames look like: "A0:010010010031; A1:010010010052 010010010072;"
+    let mut out = Vec::new();
+    for segment in frame.split(';') {
+        let seg = segment.trim();
+        let Some((arg_code, ids_str)) = seg.split_once(':') else {
+            continue;
+        };
+        let (rel, role_code) = match arg_code.trim() {
+            "A0" => ("Actor", "s"),
+            "A1" => ("Goal", "o"),
+            "A2" => ("Recipient", "io"),
+            "AA" => ("Causer", "s"),
+            _ => continue,
+        };
+        for raw_id in ids_str.split_whitespace() {
+            if let Some(mut lex) = resolve_xml_ref(raw_id, xml_map) {
+                lex.kind = "participant";
+                out.push((rel, role_code, lex));
+            }
+        }
+    }
+    out
+}
+
+fn extract_hebrew_syntax_clauses(
+    node: &SyntaxNode,
+    xml_map: &HashMap<String, ExtractedLexeme>,
+    vid: u32,
+    reference: &str,
+    gb: &mut GraphBuilder,
+) {
+    // Recurse into compound VerseClauses wrapper
+    if node.rule == "VerseClauses" {
+        for c in &node.children {
+            extract_hebrew_syntax_clauses(c, xml_map, vid, reference, gb);
+        }
+        return;
+    }
+
+    let words: Vec<&SyntaxNode> = node.children.iter().filter(|c| c.node_type == "w").collect();
+    if words.is_empty() {
+        return;
+    }
+    gb.total_clauses += 1;
+
+    let mut clause_negated = false;
+    let mut verbs: Vec<(ExtractedLexeme, &SyntaxNode)> = Vec::new();
+    let mut nominals: Vec<(ExtractedLexeme, Option<String>, bool)> = Vec::new(); // (lex, prep_gloss, is_et_obj)
+    let mut qualities: Vec<ExtractedLexeme> = Vec::new();
+
+    let mut pending_prep: Option<String> = None;
+    let mut pending_et = false;
+
+    for &w in &words {
+        let norm = normalize_for_search("heb", &w.lemma);
+        if is_negative_lemma(&norm, &w.gloss) {
+            clause_negated = true;
+            continue;
+        }
+        if norm == "את" && (w.strong == "H0853" || w.rule.starts_with("particle") || w.gloss.is_empty()) {
+            pending_et = true;
+            continue;
+        }
+        if w.role == "p" || w.rule.starts_with("prep") {
+            let g = clean_gloss(&w.gloss);
+            if !g.is_empty() {
+                pending_prep = Some(g);
+            }
+            continue;
+        }
+        if let Some(lex) = lexeme_from_word(w, "heb", xml_map, None) {
+            match lex.kind {
+                "process" => {
+                    verbs.push((lex, w));
+                    pending_prep = None;
+                    pending_et = false;
+                }
+                "quality" => {
+                    qualities.push(lex);
+                    pending_prep = None;
+                    pending_et = false;
+                }
+                _ => {
+                    nominals.push((lex, pending_prep.take(), pending_et));
+                    pending_et = false;
+                }
+            }
+        }
+    }
+
+    if let Some((verb_lex, vnode)) = verbs.first() {
+        let mut bound_norms: HashSet<String> = HashSet::new();
+        let mut has_actor = false;
+
+        // 1. Primary: MACULA Hebrew valence frame (`A0`, `A1`, `A2`)
+        if !vnode.frame.is_empty() {
+            for (rel, role_code, arg_lex) in parse_hebrew_frame_args(&vnode.frame, xml_map) {
+                bound_norms.insert(arg_lex.norm_lemma.clone());
+                if role_code == "s" {
+                    has_actor = true;
+                    gb.add_edge(&arg_lex, verb_lex, rel, role_code, clause_negated, vid, reference);
+                } else {
+                    gb.add_edge(verb_lex, &arg_lex, rel, role_code, clause_negated, vid, reference);
+                }
+            }
+        }
+        // Implicit subject via `subjref`
+        if !has_actor && !vnode.subjref.is_empty() {
+            if let Some(mut imp) = resolve_xml_ref(&vnode.subjref, xml_map) {
+                imp.kind = "participant";
+                bound_norms.insert(imp.norm_lemma.clone());
+                has_actor = true;
+                gb.add_edge(&imp, verb_lex, "Actor", "s", clause_negated, vid, reference);
+            }
+        }
+
+        // 2. Secondary: attach remaining nominals via prepositions, `אֵת`, or VSO heuristic
+        for (nom, prep, is_et) in &nominals {
+            if bound_norms.contains(&nom.norm_lemma) {
+                continue;
+            }
+            if let Some(pg) = prep {
+                gb.add_edge(verb_lex, nom, pg, "adv", clause_negated, vid, reference);
+            } else if *is_et {
+                gb.add_edge(verb_lex, nom, "Goal", "o", clause_negated, vid, reference);
+            } else if !has_actor {
+                has_actor = true;
+                gb.add_edge(nom, verb_lex, "Actor", "s", clause_negated, vid, reference);
+            } else {
+                gb.add_edge(verb_lex, nom, "Goal", "o", clause_negated, vid, reference);
+            }
+        }
+
+        for q in &qualities {
+            gb.add_edge(verb_lex, q, "Quality", "adv", clause_negated, vid, reference);
+        }
+    } else if !nominals.is_empty() {
+        // Verbless Hebrew nominal clause (e.g., Ps 23:1 יְהוָה רֹעִי / Gen 1:2)
+        let subject = &nominals[0].0;
+        for (other, prep, _) in nominals.iter().skip(1) {
+            let rel = prep.as_deref().unwrap_or("is / Attribute");
+            gb.add_edge(subject, other, rel, "p", clause_negated, vid, reference);
+        }
+        for q in &qualities {
+            gb.add_edge(subject, q, "is / Quality", "p", clause_negated, vid, reference);
+        }
+    }
+}
+
+fn extract_from_pack_tokens_fallback(
+    pack: &TextPack,
+    vid: u32,
+    reference: &str,
+    gb: &mut GraphBuilder,
+) {
+    let Some(&vidx) = pack.verse_lookup.get(&VerseId(vid)) else {
+        return;
+    };
+    let span = pack.data.verses[vidx as usize];
+    let lang = pack.data.manifest.language.as_str();
+
+    let mut verbs: Vec<ExtractedLexeme> = Vec::new();
+    let mut participants: Vec<ExtractedLexeme> = Vec::new();
+    let mut qualities: Vec<ExtractedLexeme> = Vec::new();
+    let mut negated = false;
+
+    for tid in span.token_start..(span.token_start + span.token_len as u32) {
+        let t = tid as usize;
+        let nlid = pack.data.norm_lemma_ids[t];
+        if nlid == 0 {
+            continue;
+        }
+        let norm = pack.s(nlid);
+        let lemma = pack.s(pack.data.lemma_ids[t]);
+        let gloss = clean_gloss(pack.s(pack.data.gloss_ids[t]));
+        if is_negative_lemma(norm, &gloss) {
+            negated = true;
+            continue;
+        }
+        let pos = pack.morph_bits(tid).pos();
+        if is_closed_class(pos) {
+            continue;
+        }
+        let lex = ExtractedLexeme {
+            lemma: if lemma.is_empty() { norm.to_string() } else { lemma.to_string() },
+            norm_lemma: norm.to_string(),
+            gloss,
+            kind: match pos {
+                POS_VERB => "process",
+                POS_ADJ | POS_ADV => "quality",
+                _ => "participant",
+            },
+        };
+        if lang == "grc" && is_skip_greek_stop(norm, "") {
+            continue;
+        }
+        match lex.kind {
+            "process" => verbs.push(lex),
+            "quality" => qualities.push(lex),
+            _ => participants.push(lex),
+        }
+    }
+
+    gb.total_clauses += 1;
+    if let Some(v) = verbs.first() {
+        for (idx, p) in participants.iter().enumerate() {
+            if idx == 0 {
+                gb.add_edge(p, v, "Actor", "s", negated, vid, reference);
+            } else {
+                gb.add_edge(v, p, "Goal", "o", negated, vid, reference);
+            }
+        }
+        for q in &qualities {
+            gb.add_edge(v, q, "Quality", "adv", negated, vid, reference);
+        }
+    } else if participants.len() >= 2 {
+        for other in participants.iter().skip(1) {
+            gb.add_edge(&participants[0], other, "is / Attribute", "p", negated, vid, reference);
+        }
+    }
+}
+
+/// Extracts a Bible-wide Lemke/SFL Thematic Formation Graph over any set of verse IDs
+/// (single verse, pericope, chapter, whole book, or search results) with bilingual
+/// original-language lemmas + English glosses and full verse provenance.
+pub fn extract_thematic_graph(
+    pack: &TextPack,
+    syntax: Option<&SyntaxPack>,
+    verse_ids: &[u32],
+    max_nodes: usize,
+) -> ThematicFormationGraph {
+    let lang = pack.data.manifest.language.as_str();
+    let max_nodes = max_nodes.clamp(8, 80);
+
+    // 1. Collect syntax trees in scope and pre-index xml_ids so cross-clause pronoun/subjref resolution works
+    let mut verse_trees: Vec<(u32, String, Option<&VerseSyntax>)> = Vec::with_capacity(verse_ids.len());
+    let mut xml_map: HashMap<String, ExtractedLexeme> = HashMap::new();
+    let mut used_syntax_trees = false;
+
+    for &vid in verse_ids {
+        let reference = VerseId(vid).format_short();
+        let vs = syntax.and_then(|sp| sp.for_verse(vid));
+        if let Some(tree) = vs {
+            // Only use syntax tree if language matches (or if pack is English, we can still enrich with OT/NT syntax!)
+            used_syntax_trees = true;
+            index_xml_lexemes(&tree.root, &tree.language, &mut xml_map);
+            verse_trees.push((vid, reference, Some(tree)));
+        } else {
+            verse_trees.push((vid, reference, None));
+        }
+    }
+
+    let mut gb = GraphBuilder::new();
+    for (vid, reference, vs) in &verse_trees {
+        if let Some(tree) = vs {
+            if tree.language == "heb" {
+                extract_hebrew_syntax_clauses(&tree.root, &xml_map, *vid, reference, &mut gb);
+            } else {
+                extract_greek_syntax_clauses(&tree.root, &xml_map, *vid, reference, &mut gb);
+            }
+        } else {
+            extract_from_pack_tokens_fallback(pack, *vid, reference, &mut gb);
+        }
+    }
+
+    // 2. Compute node degree and rank nodes so book-scale graphs stay crisp and readable
+    let mut degree_map: HashMap<String, u32> = HashMap::new();
+    for e in gb.edges.values() {
+        *degree_map.entry(e.source.clone()).or_insert(0) += e.weight;
+        *degree_map.entry(e.target.clone()).or_insert(0) += e.weight;
+    }
+
+    let mut node_list: Vec<(String, NodeAcc, u32)> = gb
+        .nodes
+        .into_iter()
+        .map(|(id, acc)| {
+            let deg = degree_map.get(&id).copied().unwrap_or(0);
+            (id, acc, deg)
+        })
+        .filter(|(_, _, deg)| *deg > 0)
+        .collect();
+
+    node_list.sort_by(|a, b| {
+        let sa = (a.1.count as f64) + (a.2 as f64) * 1.6;
+        let sb = (b.1.count as f64) + (b.2 as f64) * 1.6;
+        sb.total_cmp(&sa)
+    });
+    node_list.truncate(max_nodes);
+
+    let kept_ids: HashSet<String> = node_list.iter().map(|(id, _, _)| id.clone()).collect();
+
+    let mut edges: Vec<ThematicEdge> = gb
+        .edges
+        .into_iter()
+        .filter(|(_, e)| kept_ids.contains(&e.source) && kept_ids.contains(&e.target))
+        .map(|(id, e)| ThematicEdge {
+            id,
+            source: e.source,
+            target: e.target,
+            relation: e.relation,
+            role_code: e.role_code,
+            negated: e.negated,
+            weight: e.weight,
+            verses: e.verses,
+        })
+        .collect();
+    edges.sort_by(|a, b| b.weight.cmp(&a.weight));
+
+    // Recompute degrees after pruning and lookup a sample token_id in `pack` for quick inspection
+    let mut final_deg: HashMap<String, u32> = HashMap::new();
+    for e in &edges {
+        *final_deg.entry(e.source.clone()).or_insert(0) += e.weight;
+        *final_deg.entry(e.target.clone()).or_insert(0) += e.weight;
+    }
+
+    let mut nodes: Vec<ThematicNode> = node_list
+        .into_iter()
+        .filter(|(id, _, _)| final_deg.get(id).copied().unwrap_or(0) > 0)
+        .map(|(id, acc, _)| {
+            let best_gloss = acc
+                .gloss_counts
+                .into_iter()
+                .max_by_key(|(_, c)| *c)
+                .map(|(g, _)| g)
+                .unwrap_or_default();
+            let sample_token_id = pack
+                .str_to_id
+                .get(&acc.norm_lemma)
+                .and_then(|nlid| pack.lemma_tokens.get(nlid))
+                .and_then(|v| v.first().copied());
+            let degree = final_deg.get(&id).copied().unwrap_or(0);
+            ThematicNode {
+                id,
+                lemma: acc.lemma,
+                norm_lemma: acc.norm_lemma,
+                gloss: best_gloss,
+                kind: acc.kind.to_string(),
+                count: acc.count,
+                degree,
+                sample_token_id,
+                verses: acc.verses,
+            }
+        })
+        .collect();
+    nodes.sort_by(|a, b| b.degree.cmp(&a.degree).then_with(|| b.count.cmp(&a.count)));
+
+    // 3. Build ranked recurring Thematic Formation summaries
+    let node_by_id: HashMap<&str, &ThematicNode> =
+        nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let top_formations: Vec<ThematicPatternSummary> = edges
+        .iter()
+        .take(12)
+        .filter_map(|e| {
+            let src = node_by_id.get(e.source.as_str())?;
+            let tgt = node_by_id.get(e.target.as_str())?;
+            let neg = if e.negated { "¬ " } else { "" };
+            let sample = e.verses.first()?;
+            Some(ThematicPatternSummary {
+                label: format!("{} —[{}{}]→ {}", src.lemma, neg, e.relation, tgt.lemma),
+                gloss_summary: format!(
+                    "{} —[{}{}]→ {}",
+                    if src.gloss.is_empty() { &src.lemma } else { &src.gloss },
+                    neg,
+                    e.relation,
+                    if tgt.gloss.is_empty() { &tgt.lemma } else { &tgt.gloss },
+                ),
+                weight: e.weight,
+                negated: e.negated,
+                sample_verse_id: sample.verse_id,
+                sample_reference: sample.reference.clone(),
+            })
+        })
+        .collect();
+
+    // Detect effective graph language from syntax trees when running on English packs
+    let effective_lang = verse_trees
+        .iter()
+        .find_map(|(_, _, vs)| vs.map(|t| t.language.clone()))
+        .unwrap_or_else(|| lang.to_string());
+
+    ThematicFormationGraph {
+        version_code: pack.data.manifest.code.clone(),
+        language: effective_lang,
+        total_verses: verse_ids.len() as u32,
+        total_clauses: gb.total_clauses,
+        used_syntax_trees,
+        nodes,
+        edges,
+        top_formations,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::morph::{MorphBits, SHIFT_POS};
+    use crate::pack::{PackKind, PackManifest, TextPackData, VerseSpan};
+
+    fn make_mock_greek_pack() -> TextPack {
+        let mut strings = vec![String::new()];
+        let mut intern = |s: &str| -> u32 {
+            if let Some(pos) = strings.iter().position(|x| x == s) {
+                pos as u32
+            } else {
+                strings.push(s.to_string());
+                (strings.len() - 1) as u32
+            }
+        };
+
+        // 4 synthetic verses where βλέπω ("see") and θεωρέω ("behold") share identical slots
+        // around θεός ("God") and φῶς ("light"), and ὁράω ("see") covers all of them + more!
+        let sentences: Vec<Vec<(&str, &str, &str, u64)>> = vec![
+            vec![("θεός", "θεοσ", "God", POS_NOUN), ("βλέπει", "βλεπω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)],
+            vec![("θεός", "θεοσ", "God", POS_NOUN), ("θεωρεῖ", "θεωρεω", "behold", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)],
+            vec![("θεός", "θεοσ", "God", POS_NOUN), ("ὁρᾷ", "οραω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)],
+            vec![("ἄνθρωπος", "ανθρωποσ", "human", POS_NOUN), ("ὁρᾷ", "οραω", "see", POS_VERB), ("δόξαν", "δοξα", "glory", POS_NOUN)],
+            vec![("θεός", "θεοσ", "God", POS_NOUN), ("ὁρᾷ", "οραω", "see", POS_VERB), ("κόσμον", "κοσμοσ", "world", POS_NOUN)],
+            vec![("ἄνθρωπος", "ανθρωποσ", "human", POS_NOUN), ("βλέπει", "βλεπω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)],
+            vec![("ἄνθρωπος", "ανθρωποσ", "human", POS_NOUN), ("θεωρεῖ", "θεωρεω", "behold", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)],
+        ];
+
+        let mut verses = Vec::new();
+        let mut surface_ids = Vec::new();
+        let mut norm_ids = Vec::new();
+        let mut lemma_ids = Vec::new();
+        let mut norm_lemma_ids = Vec::new();
+        let mut after_ids = Vec::new();
+        let mut gloss_ids = Vec::new();
+        let mut morph_code_ids = Vec::new();
+        let mut morph_bits = Vec::new();
+        let mut strong_ids = Vec::new();
+        let mut domain_ids = Vec::new();
+        let mut syntax_role_ids = Vec::new();
+        let mut token_verse_idx = Vec::new();
+
+        let sp = intern(" ");
+        for (vi, sent) in sentences.iter().enumerate() {
+            let start = surface_ids.len() as u32;
+            for &(surf, norm_lem, gloss, pos) in sent {
+                surface_ids.push(intern(surf));
+                norm_ids.push(intern(norm_lem));
+                lemma_ids.push(intern(norm_lem));
+                norm_lemma_ids.push(intern(norm_lem));
+                after_ids.push(sp);
+                gloss_ids.push(intern(gloss));
+                morph_code_ids.push(0);
+                morph_bits.push(MorphBits(pos << SHIFT_POS).0);
+                strong_ids.push(0);
+                domain_ids.push(0);
+                syntax_role_ids.push(0);
+                token_verse_idx.push(vi as u32);
+            }
+            verses.push(VerseSpan {
+                verse_id: VerseId::new(43, 1, (vi + 1) as u16),
+                token_start: start,
+                token_len: sent.len() as u16,
+            });
+        }
+
+        let data = TextPackData {
+            manifest: PackManifest {
+                id: "mock".into(),
+                code: "MOCK".into(),
+                title: "Mock".into(),
+                kind: PackKind::BibleText,
+                language: "grc".into(),
+                is_rtl: false,
+                has_morphology: true,
+                license: "MIT".into(),
+                attribution: "".into(),
+                source_url: "".into(),
+            },
+            strings,
+            verses,
+            surface_ids,
+            norm_ids,
+            lemma_ids,
+            norm_lemma_ids,
+            after_ids,
+            gloss_ids,
+            morph_code_ids,
+            morph_bits,
+            strong_ids,
+            domain_ids,
+            syntax_role_ids,
+            token_verse_idx,
+        };
+        TextPack::from_data(data)
+    }
+
+    #[test]
+    fn test_distributional_neighbors_finds_paradigmatic_substitutes() {
+        let pack = make_mock_greek_pack();
+        // Token 1 is βλέπω
+        let res = compute_distributional_neighbors(&pack, 1, 10).expect("should compute neighbors");
+        assert_eq!(res.norm_lemma, "βλεπω");
+        let top_norms: Vec<&str> = res.neighbors.iter().map(|n| n.norm_lemma.as_str()).collect();
+        assert!(top_norms.contains(&"θεωρεω"), "expected θεωρεω in {top_norms:?}");
+        assert!(top_norms.contains(&"οραω"), "expected οραω in {top_norms:?}");
+        assert!(res.abstraction_index >= 1.0 && res.abstraction_index <= 10.0);
+    }
+
+    #[test]
+    fn test_thematic_graph_fallback_and_greek_syntax() {
+        let pack = make_mock_greek_pack();
+        let vids: Vec<u32> = (1..=5).map(|v| VerseId::new(43, 1, v).raw()).collect();
+        let g = extract_thematic_graph(&pack, None, &vids, 20);
+        assert!(!g.used_syntax_trees);
+        assert!(g.nodes.iter().any(|n| n.norm_lemma == "θεοσ" && n.kind == "participant"));
+        assert!(g.nodes.iter().any(|n| n.norm_lemma == "οραω" && n.kind == "process"));
+        assert!(g.edges.iter().any(|e| e.relation == "Actor" || e.relation == "Goal"));
+    }
+}

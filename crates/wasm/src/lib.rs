@@ -272,6 +272,46 @@ impl WasmEngine {
         let res = self.inner.inspect(version_code, token_id, max_occurrences);
         serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
     }
+
+    #[wasm_bindgen]
+    pub fn lexical_profile(
+        &self,
+        version_code: &str,
+        token_id: u32,
+    ) -> Result<JsValue, JsValue> {
+        let res = self.inner.lexical_profile(version_code, token_id);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn distributional_neighbors(
+        &self,
+        version_code: &str,
+        token_id: u32,
+        limit: usize,
+    ) -> Result<JsValue, JsValue> {
+        let res = self.inner.distributional_neighbors(version_code, token_id, limit);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn thematic_graph(
+        &self,
+        version_code: &str,
+        scope: &str,
+        anchor_verse_id: u32,
+        explicit_verse_ids: Option<Vec<u32>>,
+        max_nodes: usize,
+    ) -> Result<JsValue, JsValue> {
+        let res = self.inner.thematic_graph(
+            version_code,
+            scope,
+            VerseId(anchor_verse_id),
+            explicit_verse_ids.as_deref(),
+            max_nodes,
+        );
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
 }
 
 fn parse_set_op(op: &str) -> SetOp {

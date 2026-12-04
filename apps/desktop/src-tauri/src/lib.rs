@@ -1,10 +1,13 @@
+mod updater;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
-use scriptureworks_core::analysis::TokenAnalysis;
+use scriptureworks_core::analysis::{CorpusLexicalProfile, TokenAnalysis};
+use scriptureworks_core::thematic::{DistributionalNeighbors, ThematicFormationGraph};
 use scriptureworks_core::autocomplete::AutocompleteResponse;
 use scriptureworks_core::canon::VerseId;
 use scriptureworks_core::gse::{GsePreset, GseQuery};
@@ -20,7 +23,10 @@ use scriptureworks_core::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindowBuilder};
+#[cfg(target_os = "macos")]
+use tauri::TitleBarStyle;
+use updater::UpdaterRuntime;
 
 struct AppState {
     engine: Arc<RwLock<Engine>>,
@@ -157,6 +163,48 @@ fn resolve_packs_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Err("Could not locate packs/index.json in app resources or workspace".to_string())
 }
 
+fn resolve_pack_file(bundled_dir: &Path, ota_dir: Option<&Path>, file: &str) -> PathBuf {
+    if let Some(ota) = ota_dir {
+        let candidate = ota.join(file);
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    bundled_dir.join(file)
+}
+
+fn load_merged_pack_index(
+    bundled_dir: &Path,
+    ota_dir: Option<&Path>,
+) -> Result<Vec<PackIndexEntry>, String> {
+    let idx_raw = fs::read_to_string(bundled_dir.join("index.json"))
+        .map_err(|e| format!("Failed reading index.json: {e}"))?;
+    let mut index: Vec<PackIndexEntry> =
+        serde_json::from_str(&idx_raw).map_err(|e| format!("Invalid index.json: {e}"))?;
+
+    if let Some(ota) = ota_dir {
+        let overlay_path = ota.join("index.overlay.json");
+        if overlay_path.is_file() {
+            if let Ok(raw) = fs::read_to_string(&overlay_path) {
+                if let Ok(overlay_entries) = serde_json::from_str::<Vec<PackIndexEntry>>(&raw) {
+                    for entry in overlay_entries {
+                        if !ota.join(&entry.file).is_file() {
+                            continue;
+                        }
+                        if let Some(existing) = index.iter_mut().find(|e| e.file == entry.file) {
+                            *existing = entry;
+                        } else {
+                            index.push(entry);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(index)
+}
+
 fn list_books_dto() -> Vec<BookMetaDto> {
     Engine::list_books()
         .into_iter()
@@ -201,14 +249,14 @@ async fn engine_init(app: AppHandle, state: State<'_, AppState>) -> Result<InitP
     }
 
     let packs_dir = resolve_packs_dir(&app)?;
+    let ota_packs_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
     let app_clone = app.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let boot_start = Instant::now();
-        let idx_raw = fs::read_to_string(packs_dir.join("index.json"))
-            .map_err(|e| format!("Failed reading index.json: {e}"))?;
-        let index: Vec<PackIndexEntry> =
-            serde_json::from_str(&idx_raw).map_err(|e| format!("Invalid index.json: {e}"))?;
+        let index = load_merged_pack_index(&packs_dir, ota_packs_dir.as_deref())?;
 
         let core_packs: Vec<PackIndexEntry> = index
             .iter()
@@ -227,7 +275,7 @@ async fn engine_init(app: AppHandle, state: State<'_, AppState>) -> Result<InitP
                 let handles: Vec<_> = core_packs
                     .iter()
                     .map(|entry| {
-                        let path = packs_dir.join(&entry.file);
+                        let path = resolve_pack_file(&packs_dir, ota_packs_dir.as_deref(), &entry.file);
                         let entry = entry.clone();
                         s.spawn(move || {
                             let t0 = Instant::now();
@@ -292,12 +340,13 @@ async fn engine_init(app: AppHandle, state: State<'_, AppState>) -> Result<InitP
             let eng_bg = Arc::clone(&engine_arc);
             let bg_flag = Arc::clone(&bg_loading);
             let packs_dir_bg = packs_dir.clone();
+            let ota_dir_bg = ota_packs_dir.clone();
             let app_bg = app_clone.clone();
 
             std::thread::spawn(move || {
                 for entry in bg_packs {
                     let t0 = Instant::now();
-                    let path = packs_dir_bg.join(&entry.file);
+                    let path = resolve_pack_file(&packs_dir_bg, ota_dir_bg.as_deref(), &entry.file);
                     match decode_spack_file(&path) {
                         Ok(bytes) => {
                             let res = eng_bg
@@ -626,7 +675,8 @@ fn verse_note_filename(verse_id: u32) -> String {
 }
 
 fn strip_frontmatter(raw: &str) -> (Option<u32>, Option<String>, String) {
-    let trimmed = raw.trim_start_matches('\u{feff}');
+    let normalized = raw.replace("\r\n", "\n");
+    let trimmed = normalized.trim_start_matches('\u{feff}');
     if let Some(rest) = trimmed.strip_prefix("---\n") {
         if let Some(end) = rest.find("\n---\n") {
             let fm = &rest[..end];
@@ -643,7 +693,7 @@ fn strip_frontmatter(raw: &str) -> (Option<u32>, Option<String>, String) {
             return (vid, reference, body);
         }
     }
-    (None, None, raw.to_string())
+    (None, None, normalized)
 }
 
 #[tauri::command]
@@ -654,7 +704,11 @@ async fn vault_get_dir(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 async fn vault_set_dir(app: AppHandle, dir: String) -> Result<String, String> {
-    let expanded = if let Some(rest) = dir.trim().strip_prefix("~/") {
+    let expanded = if let Some(rest) = dir
+        .trim()
+        .strip_prefix("~/")
+        .or_else(|| dir.trim().strip_prefix("~\\"))
+    {
         let home = app
             .path()
             .home_dir()
@@ -811,7 +865,7 @@ async fn open_detached_window(
         let _ = app.emit("sw://sync-verse", verse_id);
         return Ok(());
     }
-    let url = WebviewUrl::App(format!("index.html?popout={clean_kind}&verse={verse_id}").into());
+    let url = updater::frontend_webview_url(&format!("index.html?popout={clean_kind}&verse={verse_id}"));
     WebviewWindowBuilder::new(&app, &label, url)
         .title(title)
         .inner_size(w, h)
@@ -830,10 +884,30 @@ async fn broadcast_active_verse(app: AppHandle, verse_id: u32) -> Result<(), Str
 #[tauri::command]
 async fn engine_get_iiif_index(app: AppHandle) -> Result<serde_json::Value, String> {
     let packs_dir = resolve_packs_dir(&app)?;
+    let ota_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
     tauri::async_runtime::spawn_blocking(move || {
-        let raw = fs::read_to_string(packs_dir.join("iiif-manuscripts.json"))
+        let path = resolve_pack_file(&packs_dir, ota_dir.as_deref(), "iiif-manuscripts.json");
+        let raw = fs::read_to_string(&path)
             .map_err(|e| format!("Failed reading iiif-manuscripts.json: {e}"))?;
         serde_json::from_str(&raw).map_err(|e| format!("Invalid iiif-manuscripts.json: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_get_glaux_dist(app: AppHandle) -> Result<serde_json::Value, String> {
+    let packs_dir = resolve_packs_dir(&app)?;
+    let ota_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = resolve_pack_file(&packs_dir, ota_dir.as_deref(), "glaux-dist.json");
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading glaux-dist.json: {e}"))?;
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid glaux-dist.json: {e}"))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -962,6 +1036,76 @@ async fn engine_inspect(
 }
 
 #[tauri::command]
+async fn engine_lexical_profile(
+    state: State<'_, AppState>,
+    version_code: String,
+    token_id: u32,
+) -> Result<TimedResult<Option<CorpusLexicalProfile>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.lexical_profile(&version_code, token_id);
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_distributional_neighbors(
+    state: State<'_, AppState>,
+    version_code: String,
+    token_id: u32,
+    limit: usize,
+) -> Result<TimedResult<Option<DistributionalNeighbors>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.distributional_neighbors(&version_code, token_id, limit);
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_thematic_graph(
+    state: State<'_, AppState>,
+    version_code: String,
+    scope: String,
+    anchor_verse_id: u32,
+    explicit_verse_ids: Option<Vec<u32>>,
+    max_nodes: usize,
+) -> Result<TimedResult<Option<ThematicFormationGraph>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.thematic_graph(
+            &version_code,
+            &scope,
+            VerseId(anchor_verse_id),
+            explicit_verse_ids.as_deref(),
+            max_nodes,
+        );
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://")
@@ -980,8 +1124,11 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", trimmed])
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", trimmed])
+            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("Failed to open URL: {e}"))?;
         return Ok(());
@@ -997,23 +1144,6 @@ fn open_external_url(url: String) -> Result<(), String> {
 }
 
 fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let app_submenu = Submenu::with_items(
-        app,
-        "ScriptureWorks",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, Some("About ScriptureWorks"), None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::services(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, Some("Quit ScriptureWorks"))?,
-        ],
-    )?;
-
     let quick_finder = MenuItem::with_id(app, "menu:palette", "Quick Finder…", true, Some("CmdOrCtrl+K"))?;
     let focus_cmd = MenuItem::with_id(app, "menu:focus-cmd", "Focus Command Line", true, Some("CmdOrCtrl+L"))?;
     let gse_item = MenuItem::with_id(app, "menu:gse", "Graphical Search Engine (GSE)…", true, Some("CmdOrCtrl+Shift+G"))?;
@@ -1024,27 +1154,6 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let report_item = MenuItem::with_id(app, "menu:report", "Exegetical Dossier…", true, Some("CmdOrCtrl+Shift+E"))?;
     let perf_item = MenuItem::with_id(app, "menu:perf", "Performance & Packs…", true, None::<&str>)?;
     let share_item = MenuItem::with_id(app, "menu:share", "Share & Review ScriptureWorks…", true, None::<&str>)?;
-
-    let tools_submenu = Submenu::with_items(
-        app,
-        "Study",
-        true,
-        &[
-            &quick_finder,
-            &focus_cmd,
-            &PredefinedMenuItem::separator(app)?,
-            &gse_item,
-            &wlm_item,
-            &vlm_item,
-            &syn_item,
-            &cards_item,
-            &PredefinedMenuItem::separator(app)?,
-            &report_item,
-            &perf_item,
-            &PredefinedMenuItem::separator(app)?,
-            &share_item,
-        ],
-    )?;
 
     let edit_submenu = Submenu::with_items(
         app,
@@ -1063,17 +1172,6 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
     let toggle_theme = MenuItem::with_id(app, "menu:theme", "Toggle Light / Dark Mode", true, Some("CmdOrCtrl+Shift+T"))?;
     let cycle_font = MenuItem::with_id(app, "menu:font-scale", "Cycle Text Size", true, None::<&str>)?;
-    let view_submenu = Submenu::with_items(
-        app,
-        "View",
-        true,
-        &[
-            &toggle_theme,
-            &cycle_font,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::fullscreen(app, None)?,
-        ],
-    )?;
 
     let popout_mss = MenuItem::with_id(app, "menu:popout-manuscripts", "Pop Out Manuscript Explorer…", true, None::<&str>)?;
     let popout_syn = MenuItem::with_id(app, "menu:popout-syntax", "Pop Out Syntax & Discourse…", true, None::<&str>)?;
@@ -1094,25 +1192,171 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         ],
     )?;
 
-    Menu::with_items(
-        app,
-        &[
-            &app_submenu,
-            &edit_submenu,
-            &tools_submenu,
-            &view_submenu,
-            &window_submenu,
-        ],
-    )
+    #[cfg(target_os = "macos")]
+    {
+        let check_updates = MenuItem::with_id(app, "menu:updates", "Check for Updates…", true, None::<&str>)?;
+        let app_submenu = Submenu::with_items(
+            app,
+            "ScriptureWorks",
+            true,
+            &[
+                &PredefinedMenuItem::about(app, Some("About ScriptureWorks"), None)?,
+                &check_updates,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::hide(app, None)?,
+                &PredefinedMenuItem::hide_others(app, None)?,
+                &PredefinedMenuItem::show_all(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, Some("Quit ScriptureWorks"))?,
+            ],
+        )?;
+
+        let tools_submenu = Submenu::with_items(
+            app,
+            "Study",
+            true,
+            &[
+                &quick_finder,
+                &focus_cmd,
+                &PredefinedMenuItem::separator(app)?,
+                &gse_item,
+                &wlm_item,
+                &vlm_item,
+                &syn_item,
+                &cards_item,
+                &PredefinedMenuItem::separator(app)?,
+                &report_item,
+                &perf_item,
+                &PredefinedMenuItem::separator(app)?,
+                &share_item,
+            ],
+        )?;
+
+        let view_submenu = Submenu::with_items(
+            app,
+            "View",
+            true,
+            &[
+                &toggle_theme,
+                &cycle_font,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::fullscreen(app, None)?,
+            ],
+        )?;
+
+        return Menu::with_items(
+            app,
+            &[
+                &app_submenu,
+                &edit_submenu,
+                &tools_submenu,
+                &view_submenu,
+                &window_submenu,
+            ],
+        );
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let check_updates = MenuItem::with_id(app, "menu:updates", "Check for Updates…", true, None::<&str>)?;
+        let file_submenu = Submenu::with_items(
+            app,
+            "File",
+            true,
+            &[
+                &check_updates,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, Some("Exit ScriptureWorks"))?,
+            ],
+        )?;
+
+        let tools_submenu = Submenu::with_items(
+            app,
+            "Study",
+            true,
+            &[
+                &quick_finder,
+                &focus_cmd,
+                &PredefinedMenuItem::separator(app)?,
+                &gse_item,
+                &wlm_item,
+                &vlm_item,
+                &syn_item,
+                &cards_item,
+                &PredefinedMenuItem::separator(app)?,
+                &report_item,
+                &perf_item,
+            ],
+        )?;
+
+        let view_submenu = Submenu::with_items(
+            app,
+            "View",
+            true,
+            &[&toggle_theme, &cycle_font],
+        )?;
+
+        let help_submenu = Submenu::with_items(
+            app,
+            "Help",
+            true,
+            &[
+                &share_item,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::about(app, Some("About ScriptureWorks"), None)?,
+            ],
+        )?;
+
+        Menu::with_items(
+            app,
+            &[
+                &file_submenu,
+                &edit_submenu,
+                &tools_submenu,
+                &view_submenu,
+                &window_submenu,
+                &help_submenu,
+            ],
+        )
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
+        .register_uri_scheme_protocol("swapp", updater::handle_swapp_protocol)
         .setup(|app| {
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+
+            let bundled_packs = resolve_packs_dir(app.handle()).ok();
+            let updater_rt = UpdaterRuntime::init(app.handle(), bundled_packs)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+            app.manage(Arc::clone(&updater_rt));
+
+            // Create main workbench window using swapp:// (OTA + embedded fallback) in release,
+            // or Vite devUrl during `tauri dev` for instant HMR.
+            let main_url = updater::frontend_webview_url("index.html");
+            let builder = WebviewWindowBuilder::new(app, "main", main_url)
+                .title("ScriptureWorks")
+                .inner_size(1440.0, 920.0)
+                .min_inner_size(1024.0, 680.0)
+                .center()
+                .resizable(true);
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(TitleBarStyle::Overlay)
+                .hidden_title(true);
+            builder.build()?;
+
             let menu = build_app_menu(app.handle())?;
             app.set_menu(menu)?;
+
+            updater_rt.spawn_boot_watchdog(app.handle().clone());
+            updater_rt.spawn_background_checker(app.handle().clone());
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -1137,12 +1381,16 @@ pub fn run() {
             engine_get_syntax,
             engine_get_collation,
             engine_get_iiif_index,
+            engine_get_glaux_dist,
             engine_search_lexicons,
             engine_lookup_semantic_domain,
             engine_search_entities,
             engine_get_synopsis,
             engine_generate_report,
             engine_inspect,
+            engine_lexical_profile,
+            engine_distributional_neighbors,
+            engine_thematic_graph,
             vault_get_dir,
             vault_set_dir,
             vault_read_note,
@@ -1153,7 +1401,43 @@ pub fn run() {
             open_detached_window,
             broadcast_active_verse,
             open_external_url,
+            updater::update_get_state,
+            updater::update_check,
+            updater::update_apply_and_restart,
+            updater::update_dismiss,
+            updater::ota_confirm_boot,
+            updater::update_rollback_ota,
+            updater::update_set_manifest_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ScriptureWorks desktop");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_frontmatter;
+
+    #[test]
+    fn strip_frontmatter_handles_lf_and_crlf() {
+        let lf = "---\nverse_id: 43003016\nreference: \"John 3:16\"\n---\n\nGod so loved.\n";
+        let (vid_lf, ref_lf, body_lf) = strip_frontmatter(lf);
+        assert_eq!(vid_lf, Some(43003016));
+        assert_eq!(ref_lf.as_deref(), Some("John 3:16"));
+        assert_eq!(body_lf, "God so loved.\n");
+
+        let crlf = "\u{feff}---\r\nverse_id: 43003016\r\nreference: \"John 3:16\"\r\n---\r\n\r\nGod so loved.\r\n";
+        let (vid_crlf, ref_crlf, body_crlf) = strip_frontmatter(crlf);
+        assert_eq!(vid_crlf, Some(43003016));
+        assert_eq!(ref_crlf.as_deref(), Some("John 3:16"));
+        assert_eq!(body_crlf, "God so loved.\n");
+    }
+
+    #[test]
+    fn strip_frontmatter_leaves_plain_notes_untouched() {
+        let plain = "Just a plain verse note.\r\nSecond line.";
+        let (vid, ref_opt, body) = strip_frontmatter(plain);
+        assert_eq!(vid, None);
+        assert_eq!(ref_opt, None);
+        assert_eq!(body, "Just a plain verse note.\nSecond line.");
+    }
 }

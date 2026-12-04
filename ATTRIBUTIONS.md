@@ -20,9 +20,17 @@ ScriptureWorks is a **100% free, non-commercial gift to pastors and scholars eve
    https://github.com/HistoricalChristianFaith/Commentaries-Database (68,993 patristic & medieval commentary excerpts across 336 authors, AD 50–1300)
 9. **STEPBible Proper Nouns (`TIPNR`)** — CC BY 4.0  
    https://github.com/STEPBible/STEPBible-Data (Tyndale House, Cambridge — 4,263 biblical people, places & entities)
-10. **Open English Translations (`BSB`, `WEB`, `KJV`, `ASV`, `YLT`)** — Public Domain (CC0 / PD)  
-    Berean Standard Bible (berean.bible), World English Bible, King James Version, American Standard Version (1901), and Young’s Literal Translation via HelloAO / eBible.org.
-11. **Manuscript Deep-Zoom / IIIF Links**  
+10. **Open English Translations (`BSB`, `WEB`, `KJV`, `ASV`, `YLT`) & Free Use Bible API (`1,518` Translations + `26` Commentaries)** — Public Domain / CC / Open Licenses  
+    Berean Standard Bible (berean.bible), World English Bible, King James Version, American Standard Version (1901), Young’s Literal Translation, and on-demand cached translations & commentaries via HelloAO Free Use Bible API (`https://bible.helloao.org`).
+11. **Additional Open Scholarly Lexicons (`THAYER`, `LSJ-BIBLE`, `STEP-GRC`, `STEP-HEB`, `DODSON`, `STRONGS-H`, `BDB`, `LSJ`)**  
+    - **Thayer’s Greek-English Lexicon (1889)** — Public Domain (`github.com/nigelmsipa/thayers-greek-lexicon-dataset`)  
+    - **STEPBible `TFLSJ`, `TBESG`, `TBESH`** — CC BY 4.0 (`github.com/STEPBible/STEPBible-Data`, Tyndale House, Cambridge)  
+    - **Dodson Greek-English Lexicon** — CC0 1.0 (`github.com/biblicalhumanities/Dodson-Greek-Lexicon`)  
+    - **OpenScriptures BDB & Strong’s Hebrew Dictionary** — CC BY 4.0 / CC BY-SA 4.0 / Public Domain (`github.com/openscriptures`)  
+    - **Liddell-Scott-Jones Unicode (`LSJ`)** — CC BY-SA 4.0 (`github.com/helmadik/LSJLogeion`)  
+12. **Corpus-Driven SFL & Monosemic Lexical Profile Engine**  
+    Computed empirically in real time from the loaded primary-source corpora, inspired by James Barr (*The Semantics of Biblical Language*, 1961), Stanley E. Porter (Systemic Functional Linguistics & Verbal Aspect), Charles Ruhl (*On Monosemy*), Talmy Givón (Distributional Markedness), and Ryder Wishart (*Monosemy*, *Lexical Field Theory*, *Factors of Register Variation*).
+13. **Manuscript Deep-Zoom / IIIF Links**  
     Codex Sinaiticus Project, Biblioteca Apostolica Vaticana (DigiVatLib IIIF), Cambridge Digital Library (Codex Bezae IIIF), INTF/NTVMR (Münster), Leon Levy Dead Sea Scrolls Digital Library (IAA), and Tanach.us.
 12. **Tribute**  
     Inspired by the speed, Command Line, live hover Analysis/Use workflow, and original-language discipline of **BibleWorks** (1992–2018). ScriptureWorks is an independent project and is not affiliated with BibleWorks, LLC.

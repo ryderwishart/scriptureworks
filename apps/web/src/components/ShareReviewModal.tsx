@@ -147,7 +147,7 @@ async function copyTextSafe(text: string): Promise<boolean> {
 
 const SHARE_TITLE = 'ScriptureWorks — Free, Offline Original-Language Bible Exegesis Workbench';
 const SHARE_TEXT =
-  'Remember BibleWorks? Check out ScriptureWorks — a 100% free, open-source, offline-friendly Greek, Hebrew & LXX Bible exegesis app for Mac & the web.';
+  'Remember BibleWorks? Check out ScriptureWorks — a 100% free, open-source, offline-friendly Greek, Hebrew & LXX Bible exegesis app for Mac, Windows & the web.';
 const IG_CAPTION =
   'Remember BibleWorks? 📖✨ ScriptureWorks is a 100% free, offline-friendly Greek & Hebrew Bible exegesis workbench for pastors, students, and serious Scripture study. No subscriptions, MIT open source → https://scriptureworks.app';
 
@@ -157,7 +157,7 @@ export function buildShareLinks() {
   const encodedFull = encodeURIComponent(`${SHARE_TEXT} ${SITE_URL}`);
   const encodedSubject = encodeURIComponent(SHARE_TITLE);
   const encodedBody = encodeURIComponent(
-    `Hey,\n\nWanted to share ScriptureWorks with you — it's a completely free, offline-friendly Bible exegesis workbench inspired by BibleWorks (Greek NT, Hebrew OT, LXX, BDB, LSJ, UBS lexicons, syntax trees, Church Fathers, and TSK cross-references).\n\nTry it free on the web or download for macOS:\n${SITE_URL}\n`
+    `Hey,\n\nWanted to share ScriptureWorks with you — it's a completely free, offline-friendly Bible exegesis workbench inspired by BibleWorks (Greek NT, Hebrew OT, LXX, BDB, LSJ, UBS lexicons, syntax trees, Church Fathers, and TSK cross-references).\n\nTry it free on the web or download for macOS & Windows:\n${SITE_URL}\n`
   );
   return {
     x: `https://x.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`,

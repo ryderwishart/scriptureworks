@@ -24,6 +24,12 @@ export const PACKS_CATALOG = [
   { code: 'XREFS', name: 'Treasury of Scripture Knowledge / OpenBible', kind: 'Cross-References', details: '325,259 vote-ranked cross-references linked to every verse', license: 'CC BY 4.0' },
   { code: 'FATHERS', name: 'Ancient Church Fathers & Patristic Catenae', kind: 'Commentaries', details: '68,993 patristic commentary excerpts across 336 authors (AD 50–1300)', license: 'Public Domain / Open' },
   { code: 'TIPNR', name: 'STEPBible Proper Nouns (People, Places & Atlas)', kind: 'Entities & Atlas', details: '4,263 biblical people, places & offline historical geography map', license: 'CC BY 4.0' },
+  { code: 'THAYER', name: 'Thayer’s Greek-English Lexicon of the NT (1889)', kind: 'Greek Lexicon', details: '6,133 entries with detailed sense outlines & NT citations', license: 'Public Domain' },
+  { code: 'LSJ-BIBLE', name: 'STEPBible Full Formatted LSJ Bible Lexicon', kind: 'Greek Lexicon', details: '11,033 entries covering POxy papyri, LXX, 1 Enoch & NT Greek', license: 'CC BY 4.0' },
+  { code: 'STEP-GRC', name: 'STEPBible Extended Strong’s Greek Lexicon (TBESG)', kind: 'Greek Lexicon', details: '11,034 entries with LXX Hebrew equivalents & grammatical notes', license: 'CC BY 4.0' },
+  { code: 'STEP-HEB', name: 'STEPBible Extended Strong’s Hebrew Lexicon (TBESH)', kind: 'Hebrew Lexicon', details: '11,291 entries with disambiguated Hebrew & Aramaic homonyms', license: 'CC BY 4.0' },
+  { code: 'DODSON', name: 'Dodson Greek-English Lexicon', kind: 'Greek Lexicon', details: '5,410 concise entries synthesizing Abbott-Smith, Berry, Souter & Strong', license: 'CC0 1.0' },
+  { code: 'STRONGS-H', name: 'OpenScriptures Strong’s Hebrew & Aramaic Dictionary', kind: 'Hebrew Lexicon', details: '8,674 entries with KJV renderings and root notes', license: 'CC BY-SA 4.0 / PD' },
 ];
 
 export const SHARE_SECTION_HTML = `
@@ -48,11 +54,11 @@ export const SHARE_SECTION_HTML = `
         study group, seminary cohort, or pastor friends.
       </p>
       <div class="share-strip">
-        <a class="w98-btn primary sm" href="https://x.com/intent/tweet?text=Remember%20BibleWorks%3F%20Check%20out%20ScriptureWorks%20%E2%80%94%20a%20100%25%20free%2C%20open-source%2C%20offline%20Greek%20%26%20Hebrew%20Bible%20exegesis%20app%20for%20Mac%20%26%20Web.&url=https%3A%2F%2Fscriptureworks.app" target="_blank" rel="noopener noreferrer">𝕏 Share on X</a>
+        <a class="w98-btn primary sm" href="https://x.com/intent/tweet?text=Remember%20BibleWorks%3F%20Check%20out%20ScriptureWorks%20%E2%80%94%20a%20100%25%20free%2C%20open-source%2C%20offline%20Greek%20%26%20Hebrew%20Bible%20exegesis%20app%20for%20Mac%2C%20Windows%20%26%20Web.&url=https%3A%2F%2Fscriptureworks.app" target="_blank" rel="noopener noreferrer">𝕏 Share on X</a>
         <a class="w98-btn sm" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fscriptureworks.app" target="_blank" rel="noopener noreferrer">in Share on LinkedIn</a>
-        <button type="button" class="w98-btn y2k-pink sm" data-copy-text="Remember BibleWorks? 📖✨ ScriptureWorks is a 100% free, offline-friendly Greek & Hebrew Bible exegesis workbench for Mac & the web (MIT open source) → https://scriptureworks.app" data-copy-msg="Copied Instagram caption + scriptureworks.app link!" data-status-id="share-live-status">IG Copy for Instagram</button>
+        <button type="button" class="w98-btn y2k-pink sm" data-copy-text="Remember BibleWorks? 📖✨ ScriptureWorks is a 100% free, offline-friendly Greek & Hebrew Bible exegesis workbench for Mac, Windows & the web (MIT open source) → https://scriptureworks.app" data-copy-msg="Copied Instagram caption + scriptureworks.app link!" data-status-id="share-live-status">IG Copy for Instagram</button>
         <a class="w98-btn sm" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fscriptureworks.app" target="_blank" rel="noopener noreferrer">f Facebook</a>
-        <a class="w98-btn sm" href="mailto:?subject=ScriptureWorks%20%E2%80%94%20Free%20Offline%20BibleWorks%20Tribute&body=Thought%20you%20might%20love%20this%3A%20ScriptureWorks%20is%20a%20100%25%20free%2C%20open-source%2C%20offline%20Greek%2C%20Hebrew%20%26%20LXX%20Bible%20exegesis%20app%20for%20Mac%20and%20Web.%0A%0Ahttps%3A%2F%2Fscriptureworks.app">✉ Email a Friend</a>
+        <a class="w98-btn sm" href="mailto:?subject=ScriptureWorks%20%E2%80%94%20Free%20Offline%20BibleWorks%20Tribute&body=Thought%20you%20might%20love%20this%3A%20ScriptureWorks%20is%20a%20100%25%20free%2C%20open-source%2C%20offline%20Greek%2C%20Hebrew%20%26%20LXX%20Bible%20exegesis%20app%20for%20Mac%2C%20Windows%2C%20and%20Web.%0A%0Ahttps%3A%2F%2Fscriptureworks.app">✉ Email a Friend</a>
         <button type="button" class="w98-btn sm" data-copy-text="https://scriptureworks.app" data-copy-msg="Copied https://scriptureworks.app to clipboard!" data-status-id="share-live-status">📋 Copy Link</button>
       </div>
       <div id="share-live-status" class="share-status" role="status" aria-live="polite"></div>
@@ -69,7 +75,7 @@ export function buildPages() {
     alternateName: 'ScriptureWorks Bible Exegesis Workbench',
     url: SITE_URL,
     applicationCategory: 'ReferenceApplication',
-    operatingSystem: 'macOS 12+, Web (Offline PWA)',
+    operatingSystem: 'macOS 12+, Windows 10/11, Web (Offline PWA)',
     softwareVersion: '0.1.0',
     license: 'https://opensource.org/licenses/MIT',
     isAccessibleForFree: true,
@@ -108,7 +114,7 @@ export function buildPages() {
       address: 'https://scriptureworks.app/',
       title: 'ScriptureWorks — Remember BibleWorks? Free, Offline Greek & Hebrew Bible Exegesis App',
       description:
-        'Remember BibleWorks? ScriptureWorks is a 100% free, MIT open-source, offline-friendly tribute app for original-language Bible exegesis on macOS & the Web. Greek NT, Hebrew OT, LXX, BDB, LSJ, UBS lexicons, syntax trees & Church Fathers.',
+        'Remember BibleWorks? ScriptureWorks is a 100% free, MIT open-source, offline-friendly tribute app for original-language Bible exegesis on macOS, Windows & the Web. Greek NT, Hebrew OT, LXX, BDB, LSJ, UBS lexicons, syntax trees & Church Fathers.',
       jsonLd: [
         softwareJsonLd,
         {
@@ -139,7 +145,7 @@ export function buildPages() {
               name: 'Does ScriptureWorks work offline?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'Yes. Both the native macOS desktop app and the web app (via Service Worker + OPFS local caching) store all 19 compiled scholarly packs locally so every Greek, Hebrew, LXX, lexicon, syntax tree, and Church Fathers search runs offline.',
+                text: 'Yes. Both the native desktop apps (macOS and Windows) and the web app (via Service Worker + OPFS local caching) store all 19 compiled scholarly packs locally so every Greek, Hebrew, LXX, lexicon, syntax tree, and Church Fathers search runs offline.',
               },
             },
             {
@@ -186,7 +192,7 @@ export function buildPages() {
           <p class="lead">
             A <strong>100% free</strong>, <strong>offline-friendly</strong>, open-source tribute to
             <strong>BibleWorks (1992–2018)</strong> — rebuilt from the ground up in Rust for
-            <strong>macOS</strong> and the <strong>Web</strong>.
+            <strong>macOS</strong>, <strong>Windows</strong>, and the <strong>Web</strong>.
           </p>
           <p class="lead">
             Type <code>jn 3:16</code>, <code>.agapaw</code>, or <code>.pisteuw@vpa*</code> in the
@@ -196,12 +202,12 @@ export function buildPages() {
           </p>
           <div class="btn-row">
             <a class="w98-btn primary" href="/app/">⚡ Launch Web App Now ✦</a>
-            <a class="w98-btn" href="/download/"> Download for macOS</a>
+            <a class="w98-btn" href="/download/">💿 Download for Mac &amp; Windows</a>
             <a class="w98-btn" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">⌘ GitHub (MIT)</a>
           </div>
           <div class="callout-note">
             <strong>Zero catch, seriously:</strong> No account walls. No cloud lock-in. Runs natively
-            on Apple Silicon &amp; Intel Macs or offline in any modern browser. Created by
+            on macOS (Apple Silicon &amp; Intel) and Windows 10/11, or offline in any modern browser. Created by
             <a href="${CREATOR_URL}" target="_blank" rel="noopener noreferrer">Ryder Wishart</a>
             as a free gift to pastors, translators, seminary students, and scholars everywhere.
           </div>
@@ -249,10 +255,10 @@ export function buildPages() {
       </div>
 
       <div class="stat-strip">
-        <div class="stat-box"><span class="stat-num">19</span><span class="stat-label">Compiled Offline .spack Datasets</span></div>
-        <div class="stat-box"><span class="stat-num">325,259</span><span class="stat-label">Ranked TSK Cross-References</span></div>
-        <div class="stat-box"><span class="stat-num">68,993</span><span class="stat-label">Church Fathers Quotes (AD 50–1300)</span></div>
-        <div class="stat-box"><span class="stat-num">5</span><span class="stat-label">Scholarly Lexicons (BDB, LSJ, UBS, Abbott)</span></div>
+        <div class="stat-box"><span class="stat-num">25</span><span class="stat-label">Offline .spack Datasets</span></div>
+        <div class="stat-box"><span class="stat-num">11</span><span class="stat-label">Offline Lexicons + SFL Profile</span></div>
+        <div class="stat-box"><span class="stat-num">1,518</span><span class="stat-label">Cached Free Bible Translations</span></div>
+        <div class="stat-box"><span class="stat-num">68,993</span><span class="stat-label">Church Fathers + 26 Commentaries</span></div>
         <div class="stat-box"><span class="stat-num">\$0</span><span class="stat-label">Forever · MIT Open Source</span></div>
       </div>
     </div>
@@ -329,11 +335,11 @@ export function buildPages() {
         </details>
         <details class="w98-faq" name="home-faq">
           <summary>How is this different from Logos, Accordance, or BibleWorks?</summary>
-          <div class="faq-answer">ScriptureWorks is an independent tribute to <a href="/bibleworks-alternative/">BibleWorks (1992–2018)</a>. Instead of selling a \$1,500 digital bookstore, it focuses purely on primary-source exegesis speed: sub-millisecond Rust search, instant hover parsing, syntax trees, and 100% offline reliability on macOS and the web.</div>
+          <div class="faq-answer">ScriptureWorks is an independent tribute to <a href="/bibleworks-alternative/">BibleWorks (1992–2018)</a>. Instead of selling a \$1,500 digital bookstore, it focuses purely on primary-source exegesis speed: sub-millisecond Rust search, instant hover parsing, syntax trees, and 100% offline reliability on macOS, Windows, and the web.</div>
         </details>
         <details class="w98-faq" name="home-faq">
           <summary>Can I run ScriptureWorks offline on a plane or in my study?</summary>
-          <div class="faq-answer">Yes! The native macOS app bundles every <code>.spack</code> file inside the application, and the <a href="/app/">web app</a> caches the engine and packs locally in your browser’s OPFS + Service Worker cache so it keeps working even with Wi-Fi turned completely off.</div>
+          <div class="faq-answer">Yes! The native macOS and Windows desktop apps bundle every <code>.spack</code> file inside the application, and the <a href="/app/">web app</a> caches the engine and packs locally in your browser’s OPFS + Service Worker cache so it keeps working even with Wi-Fi turned completely off.</div>
         </details>
         <details class="w98-faq" name="home-faq">
           <summary>Who created ScriptureWorks?</summary>
@@ -354,11 +360,11 @@ ${SHARE_SECTION_HTML}
       slug: 'bibleworks-alternative',
       file: 'bibleworks-alternative/index.html',
       navKey: 'bibleworks',
-      windowTitle: 'Remember_BibleWorks.txt — Free BibleWorks Alternative for Mac & Web',
+      windowTitle: 'Remember_BibleWorks.txt — Free BibleWorks Alternative for Mac, Windows & Web',
       address: 'https://scriptureworks.app/bibleworks-alternative/',
-      title: 'Remember BibleWorks? Free, Offline BibleWorks Alternative for macOS & Web | ScriptureWorks',
+      title: 'Remember BibleWorks? Free, Offline BibleWorks Alternative for macOS, Windows & Web | ScriptureWorks',
       description:
-        'Looking for a true BibleWorks alternative on Apple Silicon macOS or the web? ScriptureWorks is a free, MIT open-source tribute featuring the BibleWorks Command Line, Shift-freeze Analysis window, GSE, WLM, VLM, and offline Greek/Hebrew/LXX.',
+        'Looking for a true BibleWorks alternative on Windows, macOS, or the web? ScriptureWorks is a free, MIT open-source tribute featuring the BibleWorks Command Line, Shift-freeze Analysis window, GSE, WLM, VLM, and offline Greek/Hebrew/LXX.',
       jsonLd: [
         softwareJsonLd,
         {
@@ -395,10 +401,11 @@ ${SHARE_SECTION_HTML}
         New Testament in less than a millisecond.
       </p>
       <p>
-        Since macOS dropped 32-bit support and modern Apple Silicon Macs arrived, keeping BibleWorks
-        running has meant fragile virtual machines or migrating to expensive subscription suites.
+        Since classic BibleWorks retired in 2018 and macOS dropped 32-bit support, keeping BibleWorks
+        running on modern Windows PCs and Apple Silicon Macs has meant aging installers, fragile VMs,
+        or migrating to expensive subscription suites.
         <strong>ScriptureWorks</strong> is an independent, MIT-licensed tribute built to carry that
-        exact text-first craft forward — completely free, forever.
+        exact text-first craft forward on Windows, macOS, and the web — completely free, forever.
       </p>
 
       <h2>Muscle-Memory Workflow Parity</h2>
@@ -459,7 +466,7 @@ ${SHARE_SECTION_HTML}
 
       <div class="btn-row">
         <a class="w98-btn primary" href="/app/?q=.pisteuw@vpa*">⚡ Try a Morph Search in Web App ✦</a>
-        <a class="w98-btn" href="/download/"> Download Native macOS App</a>
+        <a class="w98-btn" href="/download/">💿 Download for Mac &amp; Windows</a>
         <a class="w98-btn" href="/command-line-guide/">⌨ View Command Line Cheat Sheet</a>
       </div>
     </div>
@@ -612,7 +619,7 @@ ${SHARE_SECTION_HTML}
 
       <div class="btn-row">
         <a class="w98-btn primary" href="/app/">⚡ Start Preaching Prep in Web App ✦</a>
-        <a class="w98-btn" href="/download/"> Download Mac Desktop App</a>
+        <a class="w98-btn" href="/download/">💿 Download Desktop App (Mac &amp; Windows)</a>
       </div>
     </div>
   </div>
@@ -820,18 +827,18 @@ ${SHARE_SECTION_HTML}
       slug: 'download',
       file: 'download/index.html',
       navKey: 'download',
-      windowTitle: 'Setup.exe — Download ScriptureWorks for macOS & Offline Web',
+      windowTitle: 'Setup.exe — Download ScriptureWorks for Windows, macOS & Offline Web',
       address: 'https://scriptureworks.app/download/',
-      title: 'Download ScriptureWorks — Free Mac App Store, macOS DMG & Offline Web App',
+      title: 'Download ScriptureWorks — Free Windows (.exe / .msi), macOS DMG & Offline Web App',
       description:
-        'Download ScriptureWorks free for macOS (Apple Silicon & Intel via Mac App Store or signed DMG), install the offline Web App (PWA), or build from MIT open-source code on GitHub.',
+        'Download ScriptureWorks free for Windows 10/11 (.exe / .msi), macOS (Apple Silicon & Intel via Mac App Store or signed DMG), install the offline Web App (PWA), or build from MIT open-source code on GitHub.',
       jsonLd: [softwareJsonLd],
       body: `
 <section class="w98-window" aria-labelledby="dl-h1">
   <div class="w98-titlebar">
     <div class="w98-title-left">
       <span aria-hidden="true">💿</span>
-      <span class="w98-title-text">ScriptureWorks_Setup.exe — macOS &amp; Offline Web Downloads</span>
+      <span class="w98-title-text">ScriptureWorks_Setup.exe — Windows, macOS &amp; Offline Web Downloads</span>
     </div>
   </div>
   <div class="w98-body">
@@ -839,6 +846,7 @@ ${SHARE_SECTION_HTML}
       <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Download</li></ol></nav>
       <div class="sticker-row">
         <span class="pop-sticker lime">✦ Free Download</span>
+        <span class="pop-sticker cyan">Windows 10/11</span>
         <span class="pop-sticker cyan">macOS 12+</span>
         <span class="pop-sticker pink">Offline PWA</span>
         <span class="pop-sticker lavender">MIT Open Source</span>
@@ -846,16 +854,26 @@ ${SHARE_SECTION_HTML}
       <h1 id="dl-h1">Get ScriptureWorks — Free Forever</h1>
       <p class="lead">
         Run ScriptureWorks instantly in your browser (caches all 19 packs for offline study) or install
-        the native Rust macOS desktop application with multi-window pop-outs and native menu shortcuts.
+        the native Rust desktop application for <strong>Windows</strong> or <strong>macOS</strong> with
+        multi-window pop-outs and native menu shortcuts.
       </p>
 
       <div class="card-grid">
         <article class="w98-groupbox white">
           <h3>⚡ Instant Web App (Offline PWA)</h3>
-          <p>Works on macOS, Windows, Linux, iPad &amp; Chromebook. Opens in under a second and caches all 19 scholarly packs locally in your browser’s OPFS storage.</p>
+          <p>Works on Windows, macOS, Linux, iPad &amp; Chromebook. Opens in under a second and caches all 19 scholarly packs locally in your browser’s OPFS storage.</p>
           <div class="btn-row">
             <a class="w98-btn primary sm" href="/app/">Launch Web App ✦</a>
           </div>
+        </article>
+
+        <article class="w98-groupbox white" id="windows">
+          <h3>🪟 Windows Desktop App (<code>.exe</code> &amp; <code>.msi</code>)</h3>
+          <p>Native Tauri v2 + Rust engine for Windows 10 &amp; 11 (64-bit) using built-in WebView2, bundled <code>.spack</code> packs, local Markdown notes vault, and synced pop-out windows.</p>
+          <div class="btn-row">
+            <a class="w98-btn primary sm" href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">Download Windows Installer (.exe / .msi)</a>
+          </div>
+          <p style="font-size:12px;color:#4a4a4a;margin-top:8px;">Available on <a href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. If Windows SmartScreen prompts on the unsigned open-source installer, click <strong>More info → Run anyway</strong>.</p>
         </article>
 
         <article class="w98-groupbox white" id="app-store">
@@ -965,7 +983,7 @@ ${SHARE_SECTION_HTML}
       address: 'https://scriptureworks.app/support/',
       title: 'Support & Contact — ScriptureWorks Bible Exegesis App',
       description:
-        'Get help with ScriptureWorks for macOS and Web, report bugs, request Greek/Hebrew study features, or contact creator Ryder Wishart at hello@scriptureworks.app.',
+        'Get help with ScriptureWorks for Windows, macOS, and Web, report bugs, request Greek/Hebrew study features, or contact creator Ryder Wishart at hello@scriptureworks.app.',
       jsonLd: [softwareJsonLd],
       body: `
 <section class="w98-window" aria-labelledby="sup-h1">
@@ -980,7 +998,7 @@ ${SHARE_SECTION_HTML}
       <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Support</li></ol></nav>
       <h1 id="sup-h1">Support &amp; Contact</h1>
       <p class="lead">
-        Need help with ScriptureWorks on macOS or the web, spotted a morphology quirk, or want to
+        Need help with ScriptureWorks on Windows, macOS, or the web, spotted a morphology quirk, or want to
         suggest a new exegetical tool? Reach out anytime.
       </p>
 
@@ -1007,7 +1025,7 @@ ${SHARE_SECTION_HTML}
         </details>
         <details class="w98-faq" name="sup-faq">
           <summary>Where are my verse notes saved?</summary>
-          <div class="faq-answer">In the macOS desktop app, notes are saved as plain Markdown files in your chosen local vault folder. In the web app, notes persist locally in your browser storage and can be exported via the Exegetical Dossier generator.</div>
+          <div class="faq-answer">In the Windows and macOS desktop apps, notes are saved as plain Markdown files in your chosen local vault folder. In the web app, notes persist locally in your browser storage and can be exported via the Exegetical Dossier generator.</div>
         </details>
       </div>
     </div>

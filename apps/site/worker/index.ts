@@ -18,6 +18,11 @@ export default {
       return Response.redirect(url.toString(), 308);
     }
 
+    // Edge-cached proxy for Free Use Bible API (https://bible.helloao.org/api/*)
+    if (url.pathname.startsWith('/api/freebible/')) {
+      return handleFreeBibleProxy(request, url);
+    }
+
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status === 404) {
       // SPA fallback for /app/* routes only
@@ -53,6 +58,16 @@ function applyHeaders(response: Response, pathname: string): Response {
   if (pathname === '/sw.js') {
     headers.set('Cache-Control', 'no-cache');
     headers.set('Service-Worker-Allowed', '/');
+  } else if (
+    pathname === '/updates/manifest.json' ||
+    pathname === '/updates/manifest.json.sig' ||
+    pathname === '/updates/native/latest.json'
+  ) {
+    headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    headers.set('Access-Control-Allow-Origin', '*');
+  } else if (pathname.startsWith('/updates/ui/') || pathname.startsWith('/updates/native/')) {
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set('Access-Control-Allow-Origin', '*');
   } else if (pathname.startsWith('/app/assets/') || pathname.endsWith('.spack') || pathname.endsWith('.wasm')) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   } else if (pathname.startsWith('/packs/') && pathname.endsWith('.json')) {
@@ -69,4 +84,50 @@ function applyHeaders(response: Response, pathname: string): Response {
     statusText: response.statusText,
     headers,
   });
+}
+
+async function handleFreeBibleProxy(request: Request, url: URL): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return new Response('Method Not Allowed', { status: 405 });
+  }
+  const subpath = url.pathname.slice('/api/freebible'.length);
+  if (!/^\/[A-Za-z0-9_/-]+\.json$/.test(subpath) || subpath.includes('..')) {
+    return new Response('Invalid Free Use Bible API path', { status: 400 });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(`https://scriptureworks.app/api/freebible${subpath}`, {
+    method: 'GET',
+  });
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const hitHeaders = new Headers(cached.headers);
+    hitHeaders.set('X-SW-Cache', 'EDGE-HIT');
+    return new Response(cached.body, { status: cached.status, headers: hitHeaders });
+  }
+
+  const upstreamUrl = `https://bible.helloao.org/api${subpath}`;
+  const upstream = await fetch(upstreamUrl, {
+    headers: { Accept: 'application/json', 'User-Agent': 'ScriptureWorks/0.1 (https://scriptureworks.app)' },
+    cf: { cacheEverything: true, cacheTtl: 86400 },
+  } as RequestInit);
+
+  const isCatalog = subpath === '/available_translations.json' || subpath === '/available_commentaries.json';
+  const cacheControl = isCatalog
+    ? 'public, max-age=21600, stale-while-revalidate=86400'
+    : 'public, max-age=604800, stale-while-revalidate=2592000';
+
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': upstream.ok ? cacheControl : 'public, max-age=300',
+    'X-Content-Type-Options': 'nosniff',
+    'X-SW-Cache': 'EDGE-MISS',
+  });
+
+  const body = await upstream.arrayBuffer();
+  const out = new Response(body, { status: upstream.status, headers });
+  if (upstream.ok) {
+    await cache.put(cacheKey, out.clone());
+  }
+  return out;
 }
