@@ -114,7 +114,7 @@ jobs:
             echo "::warning::SW_OTA_PRIVATE_KEY secret is not set; deploying site & web app without updating /updates/manifest.json."
             exit 0
           fi
-          ARGS=(--ui-version "$UI_VERSION" --notes "$RELEASE_NOTES")
+          ARGS=(--ui-version "$UI_VERSION" --min-native "0.1.0" --notes "$RELEASE_NOTES")
           if [ "$INCLUDE_PACKS" = "true" ]; then
             ARGS+=(--packs all --include-iiif)
           fi
@@ -164,8 +164,13 @@ jobs:
           fi
 
           if [ "$SHOULD_RELEASE" = "true" ]; then
-            echo "Triggering release-desktop.yml for ${TAG} (${REASON})..."
-            gh workflow run release-desktop.yml --ref main -f platform=all -f release_tag="${TAG}"
+            ACTIVE=$(gh run list --workflow release-desktop.yml --limit 5 --json status --jq '[.[] | select(.status == "queued" or .status == "in_progress")] | length')
+            if [ "${ACTIVE:-0}" -gt 0 ] && [ "$FORCE_RELEASE" != "true" ]; then
+              echo "A release-desktop.yml run is already active; skipping duplicate trigger."
+            else
+              echo "Triggering release-desktop.yml for ${TAG} (${REASON})..."
+              gh workflow run release-desktop.yml --ref main -f platform=all -f release_tag="${TAG}"
+            fi
           else
             echo "Skipping desktop installer rebuild (no native changes and v${DESKTOP_VERSION} release exists; desktop users receive v${UI_VERSION} automatically via signed live OTA update)."
           fi
