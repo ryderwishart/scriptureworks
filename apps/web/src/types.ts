@@ -727,6 +727,130 @@ export interface ThematicFormationGraph {
   top_formations: ThematicPatternSummary[];
 }
 
+export interface SubgraphSimilarTerm {
+  norm_lemma: string;
+  lemma: string;
+  relation: string;
+  similarity: number;
+}
+
+export interface SubgraphQueryNode {
+  norm_lemma: string;
+  lemma: string;
+  gloss: string;
+  kind: string;
+  is_function_word: boolean;
+  similar_terms: SubgraphSimilarTerm[];
+}
+
+export interface SubgraphQueryEdge {
+  source_norm: string;
+  target_norm: string;
+  relation: string;
+  role_code: string;
+  negated: boolean;
+}
+
+export interface SubgraphQuery {
+  version_code: string;
+  nodes: SubgraphQueryNode[];
+  edges: SubgraphQueryEdge[];
+  anchor_verse_ids: number[];
+  include_similar: boolean;
+  max_results: number;
+}
+
+export interface SubgraphSlotMatch {
+  query_norm: string;
+  query_lemma: string;
+  matched_norm: string;
+  matched_lemma: string;
+  matched_gloss: string;
+  match_kind: 'exact' | 'similar' | 'hypernym' | 'hyponym' | string;
+  similarity: number;
+}
+
+export interface OperatorToken {
+  norm_lemma: string;
+  lemma: string;
+  gloss: string;
+  category: string;
+  is_negation: boolean;
+}
+
+export interface SubgraphMatchHit {
+  verse_id: number;
+  reference: string;
+  snippet: string;
+  match_tier: 'exact' | 'similar' | 'partial' | string;
+  similarity_score: number;
+  matched_slots: SubgraphSlotMatch[];
+  query_negated: boolean;
+  verse_negated: boolean;
+  polarity_flipped: boolean;
+  added_operators: OperatorToken[];
+  missing_operators: OperatorToken[];
+  syntactic_edge_matches: number;
+}
+
+export interface SubgraphExpandedSlot {
+  query_norm: string;
+  query_lemma: string;
+  substitutes: SubgraphSimilarTerm[];
+}
+
+export interface SubgraphSearchResult {
+  version_code: string;
+  language: string;
+  exact_count: number;
+  similar_count: number;
+  negated_flip_count: number;
+  expanded_terms: SubgraphExpandedSlot[];
+  hits: SubgraphMatchHit[];
+}
+
+export type PosGroup = 'noun' | 'verb' | 'adj' | 'adv' | 'function';
+
+export interface SemanticNeighborhoodNode {
+  id: string;
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  pos: string;
+  pos_group: PosGroup | string;
+  freq: number;
+  abstraction_index: number;
+  similarity_to_seed: number;
+  hop: number;
+}
+
+export interface SemanticNeighborhoodEdge {
+  source: string;
+  target: string;
+  similarity: number;
+  directed: boolean;
+  relation: 'hypernym' | 'peer' | string;
+  shared_contexts: string[];
+}
+
+export interface SemanticNeighborhoodGraph {
+  version_code: string;
+  language: string;
+  seed_norm: string;
+  seed_lemma: string;
+  nodes: SemanticNeighborhoodNode[];
+  edges: SemanticNeighborhoodEdge[];
+}
+
+export interface LemmaMetaInfo {
+  lemma: string;
+  norm_lemma: string;
+  gloss: string;
+  pos: string;
+  pos_group: PosGroup | string;
+  freq: number;
+}
+
 export interface HgDataLicenseMeta {
   license: string;
   license_url: string;

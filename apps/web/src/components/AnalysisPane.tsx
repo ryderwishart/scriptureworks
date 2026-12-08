@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Layers,
   MapPin,
   Network,
   ScrollText,
@@ -62,7 +63,7 @@ interface AnalysisPaneProps {
   onOpenReport: () => void;
   onOpenManuscripts?: () => void;
   onOpenPhrasing?: () => void;
-  onOpenThematics?: () => void;
+  onOpenThematics?: (opts?: { view?: 'formations' | 'neighborhood'; seedLemma?: string }) => void;
   onOpenLibrary?: () => void;
   onOpenAtlas?: (placeName?: string) => void;
 }
@@ -1200,6 +1201,19 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                                 title="Visualize Thematic Formations across this passage or book"
                               >
                                 <Network size={11} /> Thematic Graph
+                              </button>
+                              <button
+                                type="button"
+                                class="btn btn-xs"
+                                onClick={() =>
+                                  props.onOpenThematics?.({
+                                    view: 'neighborhood',
+                                    seedLemma: p().lemma,
+                                  })
+                                }
+                                title="Open POS-colored Semantic Neighborhood hierarchy centered on this lemma"
+                              >
+                                <Layers size={11} /> Neighborhood →
                               </button>
                             </Show>
                           </div>

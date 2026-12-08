@@ -2,6 +2,7 @@ use std::io::Read;
 
 use scriptureworks_core::canon::VerseId;
 use scriptureworks_core::gse::GseQuery;
+use scriptureworks_core::thematic::SubgraphQuery;
 use scriptureworks_core::tools::{SetOp, WordListFilter, WordListItem};
 use scriptureworks_core::{DisplayOptions, Engine};
 use wasm_bindgen::prelude::*;
@@ -302,6 +303,7 @@ impl WasmEngine {
         anchor_verse_id: u32,
         explicit_verse_ids: Option<Vec<u32>>,
         max_nodes: usize,
+        include_function_words: Option<bool>,
     ) -> Result<JsValue, JsValue> {
         let res = self.inner.thematic_graph(
             version_code,
@@ -309,7 +311,39 @@ impl WasmEngine {
             VerseId(anchor_verse_id),
             explicit_verse_ids.as_deref(),
             max_nodes,
+            include_function_words.unwrap_or(false),
         );
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn search_thematic_subgraph(&self, query_js: JsValue) -> Result<JsValue, JsValue> {
+        let query: SubgraphQuery = serde_wasm_bindgen::from_value(query_js)
+            .map_err(|e| JsValue::from_str(&format!("Invalid SubgraphQuery: {e}")))?;
+        let res = self.inner.search_thematic_subgraph(&query);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn semantic_neighborhood(
+        &self,
+        version_code: &str,
+        norm_lemma: &str,
+        limit: usize,
+    ) -> Result<JsValue, JsValue> {
+        let res = self.inner.semantic_neighborhood(version_code, norm_lemma, limit);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn lemma_gloss_batch(
+        &self,
+        version_code: &str,
+        norm_lemmas_js: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let norm_lemmas: Vec<String> = serde_wasm_bindgen::from_value(norm_lemmas_js)
+            .map_err(|e| JsValue::from_str(&format!("Invalid norm_lemmas: {e}")))?;
+        let res = self.inner.lemma_gloss_batch(version_code, &norm_lemmas);
         serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
     }
 }

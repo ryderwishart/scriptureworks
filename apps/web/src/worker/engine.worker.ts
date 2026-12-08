@@ -336,7 +336,8 @@ self.onmessage = async (ev: MessageEvent) => {
           payload.scope,
           payload.anchorVerseId,
           payload.explicitVerseIds ? new Uint32Array(payload.explicitVerseIds) : undefined,
-          payload.maxNodes ?? 28
+          payload.maxNodes ?? 28,
+          payload.includeFunctionWords ?? false
         );
         const ms = Math.round((performance.now() - t0) * 100) / 100;
         self.postMessage({
@@ -345,6 +346,37 @@ self.onmessage = async (ev: MessageEvent) => {
           result: res,
           perf: { op: `thematic_graph(${payload.scope})`, ms },
         });
+        break;
+      }
+      case 'search_thematic_subgraph': {
+        const res = engine.search_thematic_subgraph(payload.query);
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: 'subgraph_search', ms },
+        });
+        break;
+      }
+      case 'semantic_neighborhood': {
+        const res = engine.semantic_neighborhood(
+          payload.versionCode,
+          payload.normLemma,
+          payload.limit ?? 24
+        );
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: `neighborhood(${payload.normLemma})`, ms },
+        });
+        break;
+      }
+      case 'lemma_gloss_batch': {
+        const res = engine.lemma_gloss_batch(payload.versionCode, payload.normLemmas ?? []);
+        self.postMessage({ id, ok: true, result: res });
         break;
       }
       default:

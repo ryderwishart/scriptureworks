@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use roaring::RoaringBitmap;
 use serde::{Deserialize, Serialize};
 
 use crate::canon::VerseId;
@@ -1047,12 +1048,47 @@ fn analyze_greek_constituent(
     (head, prep_gloss, modifiers)
 }
 
+fn is_salient_operator(lang: &str, norm: &str) -> Option<&'static str> {
+    if lang == "heb" {
+        match norm {
+            "לא" | "אל" | "אין" | "בל" | "בלתי" => Some("Polarity ¬"),
+            "אם" | "לו" => Some("Condition"),
+            "כי" | "למען" | "פן" => Some("Logic"),
+            "אבל" | "אך" | "רק" => Some("Contrast"),
+            "ב" | "ל" | "כ" | "מן" | "מ" | "על" | "עם" => Some("Prep"),
+            _ => None,
+        }
+    } else {
+        match norm {
+            "ου" | "ουκ" | "ουχ" | "μη" | "ουδε" | "μηδε" | "ουτε" | "μητε" | "ουδεισ" | "μηδεισ" => {
+                Some("Polarity ¬")
+            }
+            "ει" | "εαν" => Some("Condition"),
+            "γαρ" | "οτι" | "ινα" | "ουν" => Some("Logic"),
+            "αλλα" | "δε" => Some("Contrast"),
+            "εν" | "εισ" | "εκ" | "δια" | "υπερ" | "προσ" | "υπο" | "κατα" => Some("Prep"),
+            _ => None,
+        }
+    }
+}
+
+fn pos_group_label(pos: u64) -> &'static str {
+    match pos {
+        POS_NOUN => "noun",
+        POS_VERB => "verb",
+        POS_ADJ => "adj",
+        POS_ADV => "adv",
+        _ => "function",
+    }
+}
+
 fn extract_greek_syntax_clauses(
     node: &SyntaxNode,
     xml_map: &HashMap<String, ExtractedLexeme>,
     vid: u32,
     reference: &str,
     gb: &mut GraphBuilder,
+    include_function_words: bool,
 ) {
     // Recurse into child clauses first / as well
     let is_clause = node.node_type == "cl"
@@ -1067,18 +1103,34 @@ fn extract_greek_syntax_clauses(
         let mut recipients: Vec<ExtractedLexeme> = Vec::new();
         let mut predicates: Vec<ExtractedLexeme> = Vec::new();
         let mut circumstances: Vec<(ExtractedLexeme, String)> = Vec::new();
+        let mut operators: Vec<(ExtractedLexeme, &'static str, bool)> = Vec::new();
 
         for child in &node.children {
             if child.node_type == "cl" {
                 continue;
             }
-            // Check negation in direct words
+            // Check negation & salient low-abstraction operators in direct words
             let mut cw = Vec::new();
             collect_constituent_words(child, &mut cw);
             for w in &cw {
                 let norm = normalize_for_search("grc", &w.lemma);
-                if is_negative_lemma(&norm, &w.gloss) {
+                let is_neg = is_negative_lemma(&norm, &w.gloss);
+                if is_neg {
                     clause_negated = true;
+                }
+                if include_function_words {
+                    if let Some(cat) = is_salient_operator("grc", &norm) {
+                        operators.push((
+                            ExtractedLexeme {
+                                lemma: if w.lemma.is_empty() { norm.clone() } else { w.lemma.clone() },
+                                norm_lemma: norm,
+                                gloss: clean_gloss(&w.gloss),
+                                kind: "function",
+                            },
+                            cat,
+                            is_neg,
+                        ));
+                    }
                 }
             }
 
@@ -1191,6 +1243,11 @@ fn extract_greek_syntax_clauses(
                     gb.add_edge(&proc_lex, c, lbl, "adv", clause_negated, vid, reference);
                 }
             }
+            if include_function_words {
+                for (op_lex, cat, is_neg) in &operators {
+                    gb.add_edge(op_lex, &proc_lex, cat, "op", *is_neg || clause_negated, vid, reference);
+                }
+            }
         } else if !subjects.is_empty() && !predicates.is_empty() {
             // Verbless Greek nominal clause (e.g., μακάριοι οἱ πτωχοί)
             for s in &subjects {
@@ -1198,12 +1255,19 @@ fn extract_greek_syntax_clauses(
                     gb.add_edge(s, p, "is / Attribute", "p", clause_negated, vid, reference);
                 }
             }
+            if include_function_words {
+                if let Some(s) = subjects.first() {
+                    for (op_lex, cat, is_neg) in &operators {
+                        gb.add_edge(op_lex, s, cat, "op", *is_neg || clause_negated, vid, reference);
+                    }
+                }
+            }
         }
     }
 
     for child in &node.children {
         if child.node_type != "w" {
-            extract_greek_syntax_clauses(child, xml_map, vid, reference, gb);
+            extract_greek_syntax_clauses(child, xml_map, vid, reference, gb, include_function_words);
         }
     }
 }
@@ -1242,11 +1306,12 @@ fn extract_hebrew_syntax_clauses(
     vid: u32,
     reference: &str,
     gb: &mut GraphBuilder,
+    include_function_words: bool,
 ) {
     // Recurse into compound VerseClauses wrapper
     if node.rule == "VerseClauses" {
         for c in &node.children {
-            extract_hebrew_syntax_clauses(c, xml_map, vid, reference, gb);
+            extract_hebrew_syntax_clauses(c, xml_map, vid, reference, gb, include_function_words);
         }
         return;
     }
@@ -1261,13 +1326,29 @@ fn extract_hebrew_syntax_clauses(
     let mut verbs: Vec<(ExtractedLexeme, &SyntaxNode)> = Vec::new();
     let mut nominals: Vec<(ExtractedLexeme, Option<String>, bool)> = Vec::new(); // (lex, prep_gloss, is_et_obj)
     let mut qualities: Vec<ExtractedLexeme> = Vec::new();
+    let mut operators: Vec<(ExtractedLexeme, &'static str, bool)> = Vec::new();
 
     let mut pending_prep: Option<String> = None;
     let mut pending_et = false;
 
     for &w in &words {
         let norm = normalize_for_search("heb", &w.lemma);
-        if is_negative_lemma(&norm, &w.gloss) {
+        let is_neg = is_negative_lemma(&norm, &w.gloss);
+        if include_function_words {
+            if let Some(cat) = is_salient_operator("heb", &norm) {
+                operators.push((
+                    ExtractedLexeme {
+                        lemma: if w.lemma.is_empty() { norm.clone() } else { w.lemma.clone() },
+                        norm_lemma: norm.clone(),
+                        gloss: clean_gloss(&w.gloss),
+                        kind: "function",
+                    },
+                    cat,
+                    is_neg,
+                ));
+            }
+        }
+        if is_neg {
             clause_negated = true;
             continue;
         }
@@ -1348,6 +1429,11 @@ fn extract_hebrew_syntax_clauses(
         for q in &qualities {
             gb.add_edge(verb_lex, q, "Quality", "adv", clause_negated, vid, reference);
         }
+        if include_function_words {
+            for (op_lex, cat, is_neg) in &operators {
+                gb.add_edge(op_lex, verb_lex, cat, "op", *is_neg || clause_negated, vid, reference);
+            }
+        }
     } else if !nominals.is_empty() {
         // Verbless Hebrew nominal clause (e.g., Ps 23:1 יְהוָה רֹעִי / Gen 1:2)
         let subject = &nominals[0].0;
@@ -1358,6 +1444,11 @@ fn extract_hebrew_syntax_clauses(
         for q in &qualities {
             gb.add_edge(subject, q, "is / Quality", "p", clause_negated, vid, reference);
         }
+        if include_function_words {
+            for (op_lex, cat, is_neg) in &operators {
+                gb.add_edge(op_lex, subject, cat, "op", *is_neg || clause_negated, vid, reference);
+            }
+        }
     }
 }
 
@@ -1366,6 +1457,7 @@ fn extract_from_pack_tokens_fallback(
     vid: u32,
     reference: &str,
     gb: &mut GraphBuilder,
+    include_function_words: bool,
 ) {
     let Some(&vidx) = pack.verse_lookup.get(&VerseId(vid)) else {
         return;
@@ -1376,6 +1468,7 @@ fn extract_from_pack_tokens_fallback(
     let mut verbs: Vec<ExtractedLexeme> = Vec::new();
     let mut participants: Vec<ExtractedLexeme> = Vec::new();
     let mut qualities: Vec<ExtractedLexeme> = Vec::new();
+    let mut operators: Vec<(ExtractedLexeme, &'static str, bool)> = Vec::new();
     let mut negated = false;
 
     for tid in span.token_start..(span.token_start + span.token_len as u32) {
@@ -1387,7 +1480,22 @@ fn extract_from_pack_tokens_fallback(
         let norm = pack.s(nlid);
         let lemma = pack.s(pack.data.lemma_ids[t]);
         let gloss = clean_gloss(pack.s(pack.data.gloss_ids[t]));
-        if is_negative_lemma(norm, &gloss) {
+        let is_neg = is_negative_lemma(norm, &gloss);
+        if include_function_words {
+            if let Some(cat) = is_salient_operator(lang, norm) {
+                operators.push((
+                    ExtractedLexeme {
+                        lemma: if lemma.is_empty() { norm.to_string() } else { lemma.to_string() },
+                        norm_lemma: norm.to_string(),
+                        gloss: gloss.clone(),
+                        kind: "function",
+                    },
+                    cat,
+                    is_neg,
+                ));
+            }
+        }
+        if is_neg {
             negated = true;
             continue;
         }
@@ -1427,9 +1535,19 @@ fn extract_from_pack_tokens_fallback(
         for q in &qualities {
             gb.add_edge(v, q, "Quality", "adv", negated, vid, reference);
         }
+        if include_function_words {
+            for (op_lex, cat, is_neg) in &operators {
+                gb.add_edge(op_lex, v, cat, "op", *is_neg || negated, vid, reference);
+            }
+        }
     } else if participants.len() >= 2 {
         for other in participants.iter().skip(1) {
             gb.add_edge(&participants[0], other, "is / Attribute", "p", negated, vid, reference);
+        }
+        if include_function_words {
+            for (op_lex, cat, is_neg) in &operators {
+                gb.add_edge(op_lex, &participants[0], cat, "op", *is_neg || negated, vid, reference);
+            }
         }
     }
 }
@@ -1442,6 +1560,7 @@ pub fn extract_thematic_graph(
     syntax: Option<&SyntaxPack>,
     verse_ids: &[u32],
     max_nodes: usize,
+    include_function_words: bool,
 ) -> ThematicFormationGraph {
     let lang = pack.data.manifest.language.as_str();
     let max_nodes = max_nodes.clamp(8, 80);
@@ -1468,12 +1587,32 @@ pub fn extract_thematic_graph(
     for (vid, reference, vs) in &verse_trees {
         if let Some(tree) = vs {
             if tree.language == "heb" {
-                extract_hebrew_syntax_clauses(&tree.root, &xml_map, *vid, reference, &mut gb);
+                extract_hebrew_syntax_clauses(
+                    &tree.root,
+                    &xml_map,
+                    *vid,
+                    reference,
+                    &mut gb,
+                    include_function_words,
+                );
             } else {
-                extract_greek_syntax_clauses(&tree.root, &xml_map, *vid, reference, &mut gb);
+                extract_greek_syntax_clauses(
+                    &tree.root,
+                    &xml_map,
+                    *vid,
+                    reference,
+                    &mut gb,
+                    include_function_words,
+                );
             }
         } else {
-            extract_from_pack_tokens_fallback(pack, *vid, reference, &mut gb);
+            extract_from_pack_tokens_fallback(
+                pack,
+                *vid,
+                reference,
+                &mut gb,
+                include_function_words,
+            );
         }
     }
 
@@ -1604,6 +1743,806 @@ pub fn extract_thematic_graph(
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. Thematic Subgraph Cross-Reference & Vector-Space Similarity Search
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphSimilarTerm {
+    pub norm_lemma: String,
+    pub lemma: String,
+    pub relation: String, // "similar" | "hypernym" | "hyponym"
+    pub similarity: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphQueryNode {
+    pub norm_lemma: String,
+    pub lemma: String,
+    pub gloss: String,
+    pub kind: String,
+    pub is_function_word: bool,
+    #[serde(default)]
+    pub similar_terms: Vec<SubgraphSimilarTerm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphQueryEdge {
+    pub source_norm: String,
+    pub target_norm: String,
+    pub relation: String,
+    pub role_code: String,
+    pub negated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphQuery {
+    pub version_code: String,
+    pub nodes: Vec<SubgraphQueryNode>,
+    #[serde(default)]
+    pub edges: Vec<SubgraphQueryEdge>,
+    #[serde(default)]
+    pub anchor_verse_ids: Vec<u32>,
+    #[serde(default = "default_true")]
+    pub include_similar: bool,
+    #[serde(default = "default_max_results")]
+    pub max_results: usize,
+}
+
+fn default_true() -> bool {
+    true
+}
+fn default_max_results() -> usize {
+    60
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphSlotMatch {
+    pub query_norm: String,
+    pub query_lemma: String,
+    pub matched_norm: String,
+    pub matched_lemma: String,
+    pub matched_gloss: String,
+    pub match_kind: String, // "exact" | "similar" | "hypernym" | "hyponym"
+    pub similarity: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OperatorToken {
+    pub norm_lemma: String,
+    pub lemma: String,
+    pub gloss: String,
+    pub category: String,
+    pub is_negation: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphMatchHit {
+    pub verse_id: u32,
+    pub reference: String,
+    pub snippet: String,
+    pub match_tier: String, // "exact" | "similar" | "partial"
+    pub similarity_score: f32,
+    pub matched_slots: Vec<SubgraphSlotMatch>,
+    pub query_negated: bool,
+    pub verse_negated: bool,
+    pub polarity_flipped: bool,
+    pub added_operators: Vec<OperatorToken>,
+    pub missing_operators: Vec<OperatorToken>,
+    pub syntactic_edge_matches: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphExpandedSlot {
+    pub query_norm: String,
+    pub query_lemma: String,
+    pub substitutes: Vec<SubgraphSimilarTerm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubgraphSearchResult {
+    pub version_code: String,
+    pub language: String,
+    pub exact_count: u32,
+    pub similar_count: u32,
+    pub negated_flip_count: u32,
+    pub expanded_terms: Vec<SubgraphExpandedSlot>,
+    pub hits: Vec<SubgraphMatchHit>,
+}
+
+fn scan_verse_lemmas_and_ops(
+    pack: &TextPack,
+    vid: u32,
+) -> (HashMap<String, (String, String)>, HashMap<String, OperatorToken>, bool) {
+    let mut lemmas: HashMap<String, (String, String)> = HashMap::new();
+    let mut ops: HashMap<String, OperatorToken> = HashMap::new();
+    let mut negated = false;
+    let lang = pack.data.manifest.language.as_str();
+
+    let Some(&vidx) = pack.verse_lookup.get(&VerseId(vid)) else {
+        return (lemmas, ops, negated);
+    };
+    let span = pack.data.verses[vidx as usize];
+    for tid in span.token_start..(span.token_start + span.token_len as u32) {
+        let t = tid as usize;
+        let nlid = pack.data.norm_lemma_ids[t];
+        if nlid == 0 {
+            continue;
+        }
+        let norm = pack.s(nlid).to_string();
+        let lemma_raw = pack.s(pack.data.lemma_ids[t]);
+        let lemma = if lemma_raw.is_empty() {
+            norm.clone()
+        } else {
+            lemma_raw.to_string()
+        };
+        let gloss = clean_gloss(pack.s(pack.data.gloss_ids[t]));
+        lemmas.entry(norm.clone()).or_insert_with(|| (lemma.clone(), gloss.clone()));
+
+        let is_neg = is_negative_lemma(&norm, &gloss);
+        if is_neg {
+            negated = true;
+        }
+        if let Some(cat) = is_salient_operator(lang, &norm) {
+            ops.entry(norm.clone()).or_insert_with(|| OperatorToken {
+                norm_lemma: norm,
+                lemma,
+                gloss,
+                category: cat.to_string(),
+                is_negation: is_neg,
+            });
+        }
+    }
+    (lemmas, ops, negated)
+}
+
+fn collect_clause_lemma_sets(node: &SyntaxNode, lang: &str, out: &mut Vec<HashSet<String>>) {
+    let is_clause = node.node_type == "cl"
+        || node.rule == "VerseClauses"
+        || node.children.iter().any(|c| matches!(c.role.as_str(), "v" | "vc" | "s" | "o" | "p"));
+
+    if is_clause && node.rule != "VerseClauses" {
+        let mut cw = Vec::new();
+        collect_constituent_words(node, &mut cw);
+        let mut set = HashSet::new();
+        for w in cw {
+            if !w.lemma.is_empty() {
+                let norm = normalize_for_search(lang, &w.lemma);
+                if !norm.is_empty() {
+                    set.insert(norm);
+                }
+            }
+        }
+        if !set.is_empty() {
+            out.push(set);
+        }
+    }
+
+    for c in &node.children {
+        if c.node_type != "w" {
+            collect_clause_lemma_sets(c, lang, out);
+        }
+    }
+}
+
+pub fn search_thematic_subgraph(
+    pack: &TextPack,
+    syntax: Option<&SyntaxPack>,
+    query: &SubgraphQuery,
+) -> SubgraphSearchResult {
+    let lang = pack.data.manifest.language.as_str();
+    let max_results = query.max_results.clamp(10, 120);
+
+    if query.nodes.is_empty() {
+        return SubgraphSearchResult {
+            version_code: pack.data.manifest.code.clone(),
+            language: lang.to_string(),
+            exact_count: 0,
+            similar_count: 0,
+            negated_flip_count: 0,
+            expanded_terms: Vec::new(),
+            hits: Vec::new(),
+        };
+    }
+
+    struct SlotIndex {
+        query_norm: String,
+        query_lemma: String,
+        exact_bm: RoaringBitmap,
+        expanded_bm: RoaringBitmap,
+        substitutes: Vec<SubgraphSimilarTerm>,
+    }
+
+    let mut slots: Vec<SlotIndex> = Vec::with_capacity(query.nodes.len());
+    let mut expanded_terms: Vec<SubgraphExpandedSlot> = Vec::with_capacity(query.nodes.len());
+
+    for qn in &query.nodes {
+        let norm_clean = {
+            let n = normalize_for_search(lang, &qn.norm_lemma);
+            if n.is_empty() {
+                qn.norm_lemma.clone()
+            } else {
+                n
+            }
+        };
+        let exact_bm = pack
+            .str_to_id
+            .get(&norm_clean)
+            .and_then(|nlid| pack.lemma_verses.get(nlid))
+            .cloned()
+            .unwrap_or_default();
+
+        let mut subs_map: HashMap<String, SubgraphSimilarTerm> = HashMap::new();
+        if query.include_similar && !qn.is_function_word {
+            for s in &qn.similar_terms {
+                let sn = normalize_for_search(lang, &s.norm_lemma);
+                if sn.is_empty() || sn == norm_clean {
+                    continue;
+                }
+                let entry = subs_map.entry(sn.clone()).or_insert_with(|| SubgraphSimilarTerm {
+                    norm_lemma: sn,
+                    lemma: s.lemma.clone(),
+                    relation: s.relation.clone(),
+                    similarity: s.similarity,
+                });
+                if s.similarity > entry.similarity {
+                    entry.similarity = s.similarity;
+                }
+            }
+
+            // Enrich with built-in corpus distributional vector-space neighbors (Hebrew WLC + Greek)
+            if let Some(sample_tid) = pack
+                .str_to_id
+                .get(&norm_clean)
+                .and_then(|nlid| pack.lemma_tokens.get(nlid))
+                .and_then(|tids| tids.first().copied())
+            {
+                if let Some(dn) = compute_distributional_neighbors(pack, sample_tid, 12) {
+                    for nb in dn.neighbors.into_iter().take(8) {
+                        if nb.cosine < 0.28 || nb.norm_lemma == norm_clean {
+                            continue;
+                        }
+                        let entry = subs_map
+                            .entry(nb.norm_lemma.clone())
+                            .or_insert_with(|| SubgraphSimilarTerm {
+                                norm_lemma: nb.norm_lemma,
+                                lemma: nb.lemma,
+                                relation: "similar".to_string(),
+                                similarity: nb.cosine,
+                            });
+                        if nb.cosine > entry.similarity {
+                            entry.similarity = nb.cosine;
+                        }
+                    }
+                    for h in dn.hypernyms.into_iter().take(4) {
+                        if h.cosine < 0.22 || h.norm_lemma == norm_clean {
+                            continue;
+                        }
+                        subs_map.entry(h.norm_lemma.clone()).or_insert_with(|| SubgraphSimilarTerm {
+                            norm_lemma: h.norm_lemma,
+                            lemma: h.lemma,
+                            relation: "hypernym".to_string(),
+                            similarity: h.cosine,
+                        });
+                    }
+                    for h in dn.hyponyms.into_iter().take(4) {
+                        if h.cosine < 0.22 || h.norm_lemma == norm_clean {
+                            continue;
+                        }
+                        subs_map.entry(h.norm_lemma.clone()).or_insert_with(|| SubgraphSimilarTerm {
+                            norm_lemma: h.norm_lemma,
+                            lemma: h.lemma,
+                            relation: "hyponym".to_string(),
+                            similarity: h.cosine,
+                        });
+                    }
+                }
+            }
+        }
+
+        let mut substitutes: Vec<SubgraphSimilarTerm> = subs_map.into_values().collect();
+        substitutes.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+        substitutes.truncate(12);
+
+        let mut expanded_bm = exact_bm.clone();
+        for sub in &substitutes {
+            if let Some(nlid) = pack.str_to_id.get(&sub.norm_lemma) {
+                if let Some(bm) = pack.lemma_verses.get(nlid) {
+                    expanded_bm |= bm;
+                }
+            }
+        }
+
+        expanded_terms.push(SubgraphExpandedSlot {
+            query_norm: norm_clean.clone(),
+            query_lemma: qn.lemma.clone(),
+            substitutes: substitutes.clone(),
+        });
+        slots.push(SlotIndex {
+            query_norm: norm_clean,
+            query_lemma: qn.lemma.clone(),
+            exact_bm,
+            expanded_bm,
+            substitutes,
+        });
+    }
+
+    // Intersect exact bitmaps & expanded bitmaps via RoaringBitmap
+    let mut exact_bm = slots[0].exact_bm.clone();
+    let mut expanded_bm = slots[0].expanded_bm.clone();
+    for s in slots.iter().skip(1) {
+        exact_bm &= &s.exact_bm;
+        expanded_bm &= &s.expanded_bm;
+    }
+
+    // If k >= 3 and full intersection is sparse (< 12 verses), include (k-1)-of-k partial overlaps
+    let mut partial_bm = RoaringBitmap::new();
+    if slots.len() >= 3 && expanded_bm.len() < 12 {
+        for skip_idx in 0..slots.len() {
+            let mut sub_bm: Option<RoaringBitmap> = None;
+            for (i, s) in slots.iter().enumerate() {
+                if i == skip_idx {
+                    continue;
+                }
+                sub_bm = Some(match sub_bm {
+                    None => s.expanded_bm.clone(),
+                    Some(acc) => acc & &s.expanded_bm,
+                });
+            }
+            if let Some(bm) = sub_bm {
+                partial_bm |= bm;
+            }
+        }
+        partial_bm -= &expanded_bm;
+    }
+
+    // Extract anchor operator baseline for polarity & operator diffing
+    let mut anchor_ops: HashMap<String, OperatorToken> = HashMap::new();
+    for &avid in query.anchor_verse_ids.iter().take(12) {
+        let (_, ops, _) = scan_verse_lemmas_and_ops(pack, avid);
+        for (k, v) in ops {
+            anchor_ops.entry(k).or_insert(v);
+        }
+    }
+    let query_negated = query.edges.iter().any(|e| e.negated)
+        || query
+            .nodes
+            .iter()
+            .any(|n| n.is_function_word && is_negative_lemma(&n.norm_lemma, &n.gloss));
+
+    // Collect bounded candidate pool (exact first, then expanded similar, then partial)
+    let mut candidate_vids: Vec<u32> = Vec::new();
+    let mut seen_vids: HashSet<u32> = HashSet::new();
+    for vid in exact_bm.iter().take(260) {
+        if seen_vids.insert(vid) {
+            candidate_vids.push(vid);
+        }
+    }
+    for vid in expanded_bm.iter() {
+        if candidate_vids.len() >= 480 {
+            break;
+        }
+        if seen_vids.insert(vid) {
+            candidate_vids.push(vid);
+        }
+    }
+    for vid in partial_bm.iter() {
+        if candidate_vids.len() >= 560 {
+            break;
+        }
+        if seen_vids.insert(vid) {
+            candidate_vids.push(vid);
+        }
+    }
+
+    let mut hits: Vec<SubgraphMatchHit> = Vec::with_capacity(candidate_vids.len());
+    let k = slots.len();
+
+    for vid in candidate_vids {
+        let (v_lemmas, v_ops, verse_negated) = scan_verse_lemmas_and_ops(pack, vid);
+        let mut matched_slots: Vec<SubgraphSlotMatch> = Vec::with_capacity(k);
+        let mut matched_map: HashMap<&str, String> = HashMap::with_capacity(k);
+        let mut exact_slots = 0usize;
+        let mut sim_sum = 0.0f32;
+
+        for slot in &slots {
+            if let Some((m_lemma, m_gloss)) = v_lemmas.get(&slot.query_norm) {
+                exact_slots += 1;
+                sim_sum += 1.0;
+                matched_map.insert(slot.query_norm.as_str(), slot.query_norm.clone());
+                matched_slots.push(SubgraphSlotMatch {
+                    query_norm: slot.query_norm.clone(),
+                    query_lemma: slot.query_lemma.clone(),
+                    matched_norm: slot.query_norm.clone(),
+                    matched_lemma: m_lemma.clone(),
+                    matched_gloss: m_gloss.clone(),
+                    match_kind: "exact".to_string(),
+                    similarity: 1.0,
+                });
+            } else {
+                let mut best: Option<(&SubgraphSimilarTerm, &String, &String)> = None;
+                for sub in &slot.substitutes {
+                    if let Some((ml, mg)) = v_lemmas.get(&sub.norm_lemma) {
+                        best = Some((sub, ml, mg));
+                        break;
+                    }
+                }
+                if let Some((sub, ml, mg)) = best {
+                    sim_sum += sub.similarity;
+                    matched_map.insert(slot.query_norm.as_str(), sub.norm_lemma.clone());
+                    matched_slots.push(SubgraphSlotMatch {
+                        query_norm: slot.query_norm.clone(),
+                        query_lemma: slot.query_lemma.clone(),
+                        matched_norm: sub.norm_lemma.clone(),
+                        matched_lemma: ml.clone(),
+                        matched_gloss: mg.clone(),
+                        match_kind: sub.relation.clone(),
+                        similarity: sub.similarity,
+                    });
+                }
+            }
+        }
+
+        if matched_slots.is_empty() {
+            continue;
+        }
+        if k >= 3 && matched_slots.len() + 1 < k {
+            continue;
+        }
+        if k < 3 && matched_slots.len() < k {
+            continue;
+        }
+
+        let match_tier = if exact_slots == k {
+            "exact"
+        } else if matched_slots.len() == k {
+            "similar"
+        } else {
+            "partial"
+        };
+
+        let mut added_operators: Vec<OperatorToken> = v_ops
+            .iter()
+            .filter(|(op_norm, _)| !anchor_ops.contains_key(*op_norm))
+            .map(|(_, tok)| tok.clone())
+            .collect();
+        added_operators.sort_by(|a, b| b.is_negation.cmp(&a.is_negation).then_with(|| a.norm_lemma.cmp(&b.norm_lemma)));
+
+        let mut missing_operators: Vec<OperatorToken> = anchor_ops
+            .iter()
+            .filter(|(op_norm, _)| !v_ops.contains_key(*op_norm))
+            .map(|(_, tok)| tok.clone())
+            .collect();
+        missing_operators.sort_by(|a, b| b.is_negation.cmp(&a.is_negation).then_with(|| a.norm_lemma.cmp(&b.norm_lemma)));
+
+        // Count query edges whose endpoints co-occur inside the same syntax clause
+        let mut syntactic_edge_matches = 0u32;
+        if !query.edges.is_empty() {
+            if let Some(vs) = syntax.and_then(|sp| sp.for_verse(vid)) {
+                let mut clauses = Vec::new();
+                collect_clause_lemma_sets(&vs.root, &vs.language, &mut clauses);
+                for qe in &query.edges {
+                    let s_norm = normalize_for_search(lang, &qe.source_norm);
+                    let t_norm = normalize_for_search(lang, &qe.target_norm);
+                    let ms = matched_map.get(s_norm.as_str()).map(|s| s.as_str());
+                    let mt = matched_map.get(t_norm.as_str()).map(|s| s.as_str());
+                    if let (Some(a), Some(b)) = (ms, mt) {
+                        if clauses.iter().any(|c| c.contains(a) && c.contains(b)) {
+                            syntactic_edge_matches += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let polarity_flipped = verse_negated != query_negated;
+        let similarity_score = (sim_sum / (k as f32)).clamp(0.0, 1.0);
+        let snippet = pack.verse_text(VerseId(vid)).unwrap_or_default();
+
+        hits.push(SubgraphMatchHit {
+            verse_id: vid,
+            reference: VerseId(vid).format_short(),
+            snippet,
+            match_tier: match_tier.to_string(),
+            similarity_score,
+            matched_slots,
+            query_negated,
+            verse_negated,
+            polarity_flipped,
+            added_operators,
+            missing_operators,
+            syntactic_edge_matches,
+        });
+    }
+
+    hits.sort_by(|a, b| {
+        let tier_rank = |t: &str| match t {
+            "exact" => 0u8,
+            "similar" => 1u8,
+            _ => 2u8,
+        };
+        tier_rank(&a.match_tier)
+            .cmp(&tier_rank(&b.match_tier))
+            .then_with(|| b.matched_slots.len().cmp(&a.matched_slots.len()))
+            .then_with(|| b.syntactic_edge_matches.cmp(&a.syntactic_edge_matches))
+            .then_with(|| b.similarity_score.total_cmp(&a.similarity_score))
+            .then_with(|| a.verse_id.cmp(&b.verse_id))
+    });
+
+    let exact_count = hits.iter().filter(|h| h.match_tier == "exact").count() as u32;
+    let similar_count = hits.iter().filter(|h| h.match_tier != "exact").count() as u32;
+    let negated_flip_count = hits.iter().filter(|h| h.polarity_flipped).count() as u32;
+    hits.truncate(max_results);
+
+    SubgraphSearchResult {
+        version_code: pack.data.manifest.code.clone(),
+        language: lang.to_string(),
+        exact_count,
+        similar_count,
+        negated_flip_count,
+        expanded_terms,
+        hits,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Semantic Neighborhood Hierarchy Graph (POS-Tagged & Abstraction-Ordered)
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemanticNeighborhoodNode {
+    pub id: String,
+    pub lemma: String,
+    pub norm_lemma: String,
+    pub gloss: String,
+    pub pos: String,
+    pub pos_group: String, // "noun" | "verb" | "adj" | "adv" | "function"
+    pub freq: u32,
+    pub abstraction_index: f32,
+    pub similarity_to_seed: f32,
+    pub hop: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemanticNeighborhoodEdge {
+    pub source: String,
+    pub target: String,
+    pub similarity: f32,
+    pub directed: bool,
+    pub relation: String, // "hypernym" (parent -> concrete child) | "peer"
+    pub shared_contexts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemanticNeighborhoodGraph {
+    pub version_code: String,
+    pub language: String,
+    pub seed_norm: String,
+    pub seed_lemma: String,
+    pub nodes: Vec<SemanticNeighborhoodNode>,
+    pub edges: Vec<SemanticNeighborhoodEdge>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LemmaMetaInfo {
+    pub lemma: String,
+    pub norm_lemma: String,
+    pub gloss: String,
+    pub pos: String,
+    pub pos_group: String,
+    pub freq: u32,
+}
+
+pub fn lookup_lemma_meta_batch(
+    pack: &TextPack,
+    norm_lemmas: &[String],
+) -> HashMap<String, LemmaMetaInfo> {
+    let lang = pack.data.manifest.language.as_str();
+    let mut out = HashMap::new();
+    for raw in norm_lemmas {
+        let norm = normalize_for_search(lang, raw);
+        let key = if norm.is_empty() { raw.clone() } else { norm };
+        let Some(&nlid) = pack.str_to_id.get(&key) else {
+            continue;
+        };
+        let freq = pack.lemma_tokens.get(&nlid).map(|v| v.len() as u32).unwrap_or(0);
+        let (lemma, gloss, pos) = lemma_canonical_meta(pack, nlid);
+        out.insert(
+            raw.clone(),
+            LemmaMetaInfo {
+                lemma,
+                norm_lemma: key,
+                gloss,
+                pos: pos_label(pos).to_string(),
+                pos_group: pos_group_label(pos).to_string(),
+                freq,
+            },
+        );
+    }
+    out
+}
+
+pub fn compute_semantic_neighborhood(
+    pack: &TextPack,
+    norm_lemma_input: &str,
+    limit: usize,
+) -> Option<SemanticNeighborhoodGraph> {
+    let lang = pack.data.manifest.language.as_str();
+    let norm_key = {
+        let n = normalize_for_search(lang, norm_lemma_input);
+        if n.is_empty() {
+            norm_lemma_input.trim().to_string()
+        } else {
+            n
+        }
+    };
+    let &seed_nlid = pack.str_to_id.get(&norm_key)?;
+    let seed_tids = pack.lemma_tokens.get(&seed_nlid)?;
+    let seed_tid = *seed_tids.first()?;
+
+    let limit = limit.clamp(8, 36);
+    let seed_dn = compute_distributional_neighbors(pack, seed_tid, limit)?;
+
+    // Gather unique node norm_lemmas: seed + top neighbors + hypernyms + hyponyms
+    let mut chosen_norms: Vec<(String, f32, u8)> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    seen.insert(seed_dn.norm_lemma.clone());
+    chosen_norms.push((seed_dn.norm_lemma.clone(), 1.0, 0));
+
+    for nb in seed_dn
+        .hypernyms
+        .iter()
+        .chain(seed_dn.hyponyms.iter())
+        .chain(seed_dn.neighbors.iter())
+    {
+        if chosen_norms.len() >= limit {
+            break;
+        }
+        if seen.insert(nb.norm_lemma.clone()) {
+            chosen_norms.push((nb.norm_lemma.clone(), nb.cosine, 1));
+        }
+    }
+
+    let total_tokens = pack.data.surface_ids.len() as f64;
+    struct VecNode {
+        node: SemanticNeighborhoodNode,
+        vec: HashMap<ContextFeat, f64>,
+        norm: f64,
+        sum: f64,
+    }
+
+    let mut vec_nodes: Vec<VecNode> = Vec::with_capacity(chosen_norms.len());
+    for (nl, sim_seed, hop) in chosen_norms {
+        let Some(&nlid) = pack.str_to_id.get(&nl) else {
+            continue;
+        };
+        let Some(tids) = pack.lemma_tokens.get(&nlid) else {
+            continue;
+        };
+        let freq = tids.len() as u32;
+        let (lemma, gloss, pos) = lemma_canonical_meta(pack, nlid);
+        let (raw_ctx, total_w) = collect_lemma_context(pack, tids, 550);
+        if raw_ctx.is_empty() {
+            continue;
+        }
+        let mut entropy = 0.0f64;
+        if total_w > 0.0 {
+            for &w in raw_ctx.values() {
+                let p = w / total_w;
+                if p > 0.0 {
+                    entropy -= p * p.log2();
+                }
+            }
+        }
+        let (vec, norm, sum) = to_ppmi_vec(&raw_ctx, freq as f64, total_tokens, pack);
+        if norm <= 1e-9 {
+            continue;
+        }
+        let freq_gen = (freq as f64 + 1.0).log2();
+        let ent_gen = entropy.min(11.0);
+        let generality = (0.50 * (freq_gen / 11.0).clamp(0.0, 1.0)
+            + 0.40 * (ent_gen / 9.5).clamp(0.0, 1.0)
+            + 0.10 * (sim_seed as f64).clamp(0.0, 1.0))
+        .clamp(0.0, 1.0);
+        let abstraction_index = if hop == 0 {
+            seed_dn.abstraction_index
+        } else {
+            (1.0 + (1.0 - generality) * 9.0) as f32
+        };
+
+        vec_nodes.push(VecNode {
+            node: SemanticNeighborhoodNode {
+                id: nl.clone(),
+                lemma,
+                norm_lemma: nl,
+                gloss,
+                pos: pos_label(pos).to_string(),
+                pos_group: pos_group_label(pos).to_string(),
+                freq,
+                abstraction_index,
+                similarity_to_seed: sim_seed,
+                hop,
+            },
+            vec,
+            norm,
+            sum,
+        });
+    }
+
+    let mut edges: Vec<SemanticNeighborhoodEdge> = Vec::new();
+    for i in 0..vec_nodes.len() {
+        for j in (i + 1)..vec_nodes.len() {
+            let a = &vec_nodes[i];
+            let b = &vec_nodes[j];
+            let mut dot = 0.0f64;
+            let mut min_ov = 0.0f64;
+            let mut shared: Vec<(ContextFeat, f64)> = Vec::new();
+            for (&feat, &wa) in &a.vec {
+                if let Some(&wb) = b.vec.get(&feat) {
+                    dot += wa * wb;
+                    min_ov += wa.min(wb);
+                    if !matches!(feat, ContextFeat::Gram(_)) {
+                        shared.push((feat, wa * wb));
+                    }
+                }
+            }
+            let cosine = (dot / (a.norm * b.norm)).clamp(0.0, 1.0) as f32;
+            let touches_seed = i == 0 || j == 0;
+            if cosine < 0.16 && !(touches_seed && cosine >= 0.08) {
+                continue;
+            }
+
+            let inc_a_in_b = if a.sum > 1e-9 { min_ov / a.sum } else { 0.0 };
+            let inc_b_in_a = if b.sum > 1e-9 { min_ov / b.sum } else { 0.0 };
+
+            shared.sort_by(|x, y| y.1.total_cmp(&x.1));
+            let mut shared_contexts = Vec::new();
+            let mut seen_lbl = HashSet::new();
+            for (f, _) in shared {
+                if let Some(lbl) = format_shared_context(pack, f) {
+                    if seen_lbl.insert(lbl.clone()) {
+                        shared_contexts.push(lbl);
+                        if shared_contexts.len() >= 3 {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            let wa = a.node.abstraction_index;
+            let wb = b.node.abstraction_index;
+            let (source, target, directed, relation) =
+                if wa + 0.45 <= wb && (inc_b_in_a + 0.01 >= inc_a_in_b || a.node.freq >= b.node.freq) {
+                    (a.node.id.clone(), b.node.id.clone(), true, "hypernym".to_string())
+                } else if wb + 0.45 <= wa && (inc_a_in_b + 0.01 >= inc_b_in_a || b.node.freq >= a.node.freq) {
+                    (b.node.id.clone(), a.node.id.clone(), true, "hypernym".to_string())
+                } else {
+                    (a.node.id.clone(), b.node.id.clone(), false, "peer".to_string())
+                };
+
+            edges.push(SemanticNeighborhoodEdge {
+                source,
+                target,
+                similarity: cosine,
+                directed,
+                relation,
+                shared_contexts,
+            });
+        }
+    }
+
+    edges.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+
+    Some(SemanticNeighborhoodGraph {
+        version_code: pack.data.manifest.code.clone(),
+        language: lang.to_string(),
+        seed_norm: seed_dn.norm_lemma,
+        seed_lemma: seed_dn.lemma,
+        nodes: vec_nodes.into_iter().map(|v| v.node).collect(),
+        edges,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1718,10 +2657,119 @@ mod tests {
     fn test_thematic_graph_fallback_and_greek_syntax() {
         let pack = make_mock_greek_pack();
         let vids: Vec<u32> = (1..=5).map(|v| VerseId::new(43, 1, v).raw()).collect();
-        let g = extract_thematic_graph(&pack, None, &vids, 20);
+        let g = extract_thematic_graph(&pack, None, &vids, 20, false);
         assert!(!g.used_syntax_trees);
         assert!(g.nodes.iter().any(|n| n.norm_lemma == "θεοσ" && n.kind == "participant"));
         assert!(g.nodes.iter().any(|n| n.norm_lemma == "οραω" && n.kind == "process"));
         assert!(g.edges.iter().any(|e| e.relation == "Actor" || e.relation == "Goal"));
+    }
+
+    #[test]
+    fn test_subgraph_search_finds_similar_and_negated_flips() {
+        let mut pack_data = make_mock_greek_pack().data;
+        // Append an 8th verse negating the claim: θεός οὐ ὁρᾷ φῶς
+        let mut strings = pack_data.strings.clone();
+        let mut intern = |s: &str| -> u32 {
+            if let Some(pos) = strings.iter().position(|x| x == s) {
+                pos as u32
+            } else {
+                strings.push(s.to_string());
+                (strings.len() - 1) as u32
+            }
+        };
+        let sp = intern(" ");
+        let start = pack_data.surface_ids.len() as u32;
+        let neg_sent = [
+            ("θεός", "θεοσ", "God", POS_NOUN),
+            ("οὐ", "ου", "not", POS_PART),
+            ("ὁρᾷ", "οραω", "see", POS_VERB),
+            ("φῶς", "φωσ", "light", POS_NOUN),
+        ];
+        for (surf, nl, gl, pos) in neg_sent {
+            pack_data.surface_ids.push(intern(surf));
+            pack_data.norm_ids.push(intern(nl));
+            pack_data.lemma_ids.push(intern(nl));
+            pack_data.norm_lemma_ids.push(intern(nl));
+            pack_data.after_ids.push(sp);
+            pack_data.gloss_ids.push(intern(gl));
+            pack_data.morph_code_ids.push(0);
+            pack_data.morph_bits.push(MorphBits(pos << SHIFT_POS).0);
+            pack_data.strong_ids.push(0);
+            pack_data.domain_ids.push(0);
+            pack_data.syntax_role_ids.push(0);
+            pack_data.token_verse_idx.push(7);
+        }
+        pack_data.strings = strings;
+        pack_data.verses.push(VerseSpan {
+            verse_id: VerseId::new(43, 1, 8),
+            token_start: start,
+            token_len: 4,
+        });
+        let pack = TextPack::from_data(pack_data);
+
+        // Verify include_function_words surfaces "ου"
+        let vids: Vec<u32> = (1..=8).map(|v| VerseId::new(43, 1, v).raw()).collect();
+        let fg = extract_thematic_graph(&pack, None, &vids, 25, true);
+        assert!(fg.nodes.iter().any(|n| n.kind == "function" && n.norm_lemma == "ου"));
+
+        // Subgraph query: θεος + βλεπω + φωσ (with similar substitutes & negation diff)
+        let res = search_thematic_subgraph(
+            &pack,
+            None,
+            &SubgraphQuery {
+                version_code: "MOCK".into(),
+                nodes: vec![
+                    SubgraphQueryNode {
+                        norm_lemma: "θεοσ".into(),
+                        lemma: "θεός".into(),
+                        gloss: "God".into(),
+                        kind: "participant".into(),
+                        is_function_word: false,
+                        similar_terms: vec![],
+                    },
+                    SubgraphQueryNode {
+                        norm_lemma: "βλεπω".into(),
+                        lemma: "βλέπω".into(),
+                        gloss: "see".into(),
+                        kind: "process".into(),
+                        is_function_word: false,
+                        similar_terms: vec![SubgraphSimilarTerm {
+                            norm_lemma: "θεωρεω".into(),
+                            lemma: "θεωρέω".into(),
+                            relation: "similar".into(),
+                            similarity: 0.9,
+                        }],
+                    },
+                    SubgraphQueryNode {
+                        norm_lemma: "φωσ".into(),
+                        lemma: "φῶς".into(),
+                        gloss: "light".into(),
+                        kind: "participant".into(),
+                        is_function_word: false,
+                        similar_terms: vec![],
+                    },
+                ],
+                edges: vec![],
+                anchor_verse_ids: vec![VerseId::new(43, 1, 1).raw()],
+                include_similar: true,
+                max_results: 20,
+            },
+        );
+        assert!(res.exact_count >= 1);
+        assert!(res.similar_count >= 1);
+        assert!(res.negated_flip_count >= 1);
+        let flipped_hit = res.hits.iter().find(|h| h.verse_id == VerseId::new(43, 1, 8).raw()).expect("negated hit");
+        assert!(flipped_hit.polarity_flipped);
+        assert!(flipped_hit.added_operators.iter().any(|op| op.is_negation));
+    }
+
+    #[test]
+    fn test_semantic_neighborhood_builds_pos_hierarchy() {
+        let pack = make_mock_greek_pack();
+        let nh = compute_semantic_neighborhood(&pack, "βλεπω", 12).expect("neighborhood");
+        assert_eq!(nh.seed_norm, "βλεπω");
+        assert!(nh.nodes.iter().any(|n| n.norm_lemma == "θεωρεω" && n.pos_group == "verb"));
+        assert!(nh.nodes.iter().any(|n| n.norm_lemma == "οραω"));
+        assert!(!nh.edges.is_empty());
     }
 }

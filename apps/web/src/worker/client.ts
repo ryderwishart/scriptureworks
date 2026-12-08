@@ -15,11 +15,15 @@ import type {
   HistoryGlobeArticlesPack,
   HistoryGlobeDataPack,
   IiifManuscriptIndex,
+  LemmaMetaInfo,
   LexiconSearchHit,
   NlPlan,
   PackManifest,
   PerfMetric,
   SearchResult,
+  SemanticNeighborhoodGraph,
+  SubgraphQuery,
+  SubgraphSearchResult,
   SynopsisColumnView,
   SynopsisPericope,
   ThematicFormationGraph,
@@ -602,7 +606,8 @@ class EngineClient {
     scope: ThematicScope,
     anchorVerseId: number,
     explicitVerseIds?: number[],
-    maxNodes = 28
+    maxNodes = 28,
+    includeFunctionWords = false
   ): Promise<ThematicFormationGraph | null> {
     if (isTauriDesktop()) {
       const res = await this.tauriInvoke<TimedResult<ThematicFormationGraph | null>>(
@@ -613,6 +618,7 @@ class EngineClient {
           anchorVerseId,
           explicitVerseIds: explicitVerseIds ?? null,
           maxNodes,
+          includeFunctionWords,
         }
       );
       this.emitPerf(`thematic_graph(${scope})`, res.ms);
@@ -624,6 +630,68 @@ class EngineClient {
       anchorVerseId,
       explicitVerseIds,
       maxNodes,
+      includeFunctionWords,
+    });
+  }
+
+  async searchThematicSubgraph(
+    query: SubgraphQuery
+  ): Promise<SubgraphSearchResult | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<SubgraphSearchResult | null>>(
+        'engine_search_thematic_subgraph',
+        { query }
+      );
+      this.emitPerf('subgraph_search', res.ms);
+      return res.data;
+    }
+    return this.call<SubgraphSearchResult | null>('search_thematic_subgraph', {
+      query,
+    });
+  }
+
+  async getSemanticNeighborhood(
+    versionCode: string,
+    normLemma: string,
+    limit = 24
+  ): Promise<SemanticNeighborhoodGraph | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<SemanticNeighborhoodGraph | null>>(
+        'engine_semantic_neighborhood',
+        {
+          versionCode,
+          normLemma,
+          limit,
+        }
+      );
+      this.emitPerf(`semantic_neighborhood(${versionCode})`, res.ms);
+      return res.data;
+    }
+    return this.call<SemanticNeighborhoodGraph | null>('semantic_neighborhood', {
+      versionCode,
+      normLemma,
+      limit,
+    });
+  }
+
+  async lookupLemmaMetaBatch(
+    versionCode: string,
+    normLemmas: string[]
+  ): Promise<Record<string, LemmaMetaInfo>> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<Record<string, LemmaMetaInfo>>>(
+        'engine_lemma_gloss_batch',
+        {
+          versionCode,
+          normLemmas,
+        }
+      );
+      this.emitPerf(`lemma_gloss_batch(${normLemmas.length})`, res.ms);
+      return res.data;
+    }
+    return this.call<Record<string, LemmaMetaInfo>>('lemma_gloss_batch', {
+      versionCode,
+      normLemmas,
     });
   }
 }

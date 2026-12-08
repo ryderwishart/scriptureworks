@@ -45,6 +45,8 @@ interface ToolModalsProps {
   onClose: () => void;
   atlasPlaceQuery?: string | null;
   atlasInitialTab?: 'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null;
+  thematicsInitialView?: 'formations' | 'neighborhood' | null;
+  thematicsSeedLemma?: string | null;
   books: BookMeta[];
   textPacks: PackManifest[];
   allManifests: PackManifest[];
@@ -1168,6 +1170,8 @@ export function ToolModals(props: ToolModalsProps) {
           activeVerseId={props.activeVerseId}
           books={props.books}
           searchResult={props.searchResult}
+          initialView={props.thematicsInitialView ?? undefined}
+          initialSeedLemma={props.thematicsSeedLemma ?? undefined}
           onJumpVerse={props.onJumpVerse}
           onRunCommand={props.onRunCommand}
           onClose={props.onClose}

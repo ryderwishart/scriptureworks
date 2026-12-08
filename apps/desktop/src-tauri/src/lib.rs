@@ -7,7 +7,10 @@ use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use scriptureworks_core::analysis::{CorpusLexicalProfile, TokenAnalysis};
-use scriptureworks_core::thematic::{DistributionalNeighbors, ThematicFormationGraph};
+use scriptureworks_core::thematic::{
+    DistributionalNeighbors, LemmaMetaInfo, SemanticNeighborhoodGraph, SubgraphQuery,
+    SubgraphSearchResult, ThematicFormationGraph,
+};
 use scriptureworks_core::autocomplete::AutocompleteResponse;
 use scriptureworks_core::canon::VerseId;
 use scriptureworks_core::gse::{GsePreset, GseQuery};
@@ -1116,6 +1119,7 @@ async fn engine_thematic_graph(
     anchor_verse_id: u32,
     explicit_verse_ids: Option<Vec<u32>>,
     max_nodes: usize,
+    include_function_words: Option<bool>,
 ) -> Result<TimedResult<Option<ThematicFormationGraph>>, String> {
     let eng_arc = Arc::clone(&state.engine);
     tauri::async_runtime::spawn_blocking(move || {
@@ -1127,11 +1131,67 @@ async fn engine_thematic_graph(
             VerseId(anchor_verse_id),
             explicit_verse_ids.as_deref(),
             max_nodes,
+            include_function_words.unwrap_or(false),
         );
         Ok(TimedResult {
             data,
             ms: round_ms(t0.elapsed().as_secs_f64()),
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_search_thematic_subgraph(
+    state: State<'_, AppState>,
+    query: SubgraphQuery,
+) -> Result<TimedResult<Option<SubgraphSearchResult>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.search_thematic_subgraph(&query);
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_semantic_neighborhood(
+    state: State<'_, AppState>,
+    version_code: String,
+    norm_lemma: String,
+    limit: usize,
+) -> Result<TimedResult<Option<SemanticNeighborhoodGraph>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.semantic_neighborhood(&version_code, &norm_lemma, limit);
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_lemma_gloss_batch(
+    state: State<'_, AppState>,
+    version_code: String,
+    norm_lemmas: Vec<String>,
+) -> Result<std::collections::HashMap<String, LemmaMetaInfo>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        Ok(eng.lemma_gloss_batch(&version_code, &norm_lemmas))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1425,6 +1485,9 @@ pub fn run() {
             engine_lexical_profile,
             engine_distributional_neighbors,
             engine_thematic_graph,
+            engine_search_thematic_subgraph,
+            engine_semantic_neighborhood,
+            engine_lemma_gloss_batch,
             vault_get_dir,
             vault_set_dir,
             vault_read_note,

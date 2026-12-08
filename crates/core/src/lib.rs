@@ -26,8 +26,9 @@ use crate::pack::{
 };
 use crate::query::{execute_search, parse_command_line, CommandAction, SearchResult};
 use crate::thematic::{
-    compute_distributional_neighbors, extract_thematic_graph, DistributionalNeighbors,
-    ThematicFormationGraph,
+    compute_distributional_neighbors, compute_semantic_neighborhood, extract_thematic_graph,
+    lookup_lemma_meta_batch, search_thematic_subgraph, DistributionalNeighbors, LemmaMetaInfo,
+    SemanticNeighborhoodGraph, SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
 };
 use crate::tools::{
     build_variant_report, combine_verse_lists, combine_word_lists, extract_word_list,
@@ -741,6 +742,7 @@ impl Engine {
         anchor_verse_id: VerseId,
         explicit_verse_ids: Option<&[u32]>,
         max_nodes: usize,
+        include_function_words: bool,
     ) -> Option<ThematicFormationGraph> {
         let requested = version_code.to_ascii_uppercase();
         let is_nt = anchor_verse_id.book() >= 40;
@@ -816,7 +818,84 @@ impl Engine {
             self.syntax.as_ref(),
             &verse_ids,
             max_nodes,
+            include_function_words,
         ))
+    }
+
+    pub fn search_thematic_subgraph(&self, query: &SubgraphQuery) -> Option<SubgraphSearchResult> {
+        let requested = query.version_code.to_ascii_uppercase();
+        let pack = self
+            .packs
+            .get(&requested)
+            .filter(|p| p.data.manifest.has_morphology)
+            .or_else(|| {
+                ["N1904", "WLC", "LXX", "SRGNT"]
+                    .iter()
+                    .find_map(|c| self.packs.get(*c))
+            })
+            .or_else(|| self.packs.get(&requested))
+            .or_else(|| self.packs.values().next())?;
+        Some(search_thematic_subgraph(pack, self.syntax.as_ref(), query))
+    }
+
+    fn resolve_morph_pack_for_script(&self, version_code: &str, text: &str) -> Option<&TextPack> {
+        let requested = version_code.to_ascii_uppercase();
+        let has_hebrew = text.chars().any(|c| ('\u{0590}'..='\u{05FF}').contains(&c));
+        let has_greek = text
+            .chars()
+            .any(|c| ('\u{0370}'..='\u{03FF}').contains(&c) || ('\u{1F00}'..='\u{1FFF}').contains(&c));
+
+        let requested_ok = self
+            .packs
+            .get(&requested)
+            .filter(|p| p.data.manifest.has_morphology)
+            .filter(|p| {
+                let lang = p.data.manifest.language.as_str();
+                if has_hebrew {
+                    lang == "heb" || lang == "hbo" || lang == "arc"
+                } else if has_greek {
+                    lang == "grc"
+                } else {
+                    true
+                }
+            });
+
+        if let Some(p) = requested_ok {
+            return Some(p);
+        }
+
+        let order: &[&str] = if has_hebrew {
+            &["WLC", "N1904", "LXX", "SRGNT"]
+        } else {
+            &["N1904", "LXX", "SRGNT", "WLC"]
+        };
+        order
+            .iter()
+            .find_map(|c| self.packs.get(*c))
+            .or_else(|| self.packs.get(&requested))
+            .or_else(|| self.packs.values().next())
+    }
+
+    pub fn semantic_neighborhood(
+        &self,
+        version_code: &str,
+        norm_lemma: &str,
+        limit: usize,
+    ) -> Option<SemanticNeighborhoodGraph> {
+        let pack = self.resolve_morph_pack_for_script(version_code, norm_lemma)?;
+        compute_semantic_neighborhood(pack, norm_lemma, limit)
+    }
+
+    pub fn lemma_gloss_batch(
+        &self,
+        version_code: &str,
+        norm_lemmas: &[String],
+    ) -> HashMap<String, LemmaMetaInfo> {
+        let probe = norm_lemmas.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" ");
+        let Some(pack) = self.resolve_morph_pack_for_script(version_code, &probe) else {
+            return HashMap::new();
+        };
+        lookup_lemma_meta_batch(pack, norm_lemmas)
     }
 
     pub fn list_books() -> Vec<(u8, &'static str, &'static str, bool)> {

@@ -3,14 +3,18 @@ import {
   ArrowUpRight,
   Copy,
   Download,
+  GitCompare,
+  Layers,
   Maximize2,
   Network,
   RotateCcw,
+  Search,
   Sparkles,
   ZoomIn,
   ZoomOut,
 } from 'lucide-solid';
 import { Badge, EmptyState, SegmentTabs } from './ui';
+import { SemanticNeighborhoodGraph } from './SemanticNeighborhoodGraph';
 import { engineClient } from '../worker/client';
 import {
   unpackVerseId,
@@ -19,6 +23,10 @@ import {
   type GlauxDistEntry,
   type GlauxDistPack,
   type SearchResult,
+  type SubgraphQueryEdge,
+  type SubgraphQueryNode,
+  type SubgraphSearchResult,
+  type SubgraphSimilarTerm,
   type ThematicEdge,
   type ThematicFormationGraph,
   type ThematicNode,
@@ -28,6 +36,8 @@ import {
 type LabelMode = 'both' | 'gloss' | 'original';
 type LayoutMode = 'sfl' | 'force' | 'radial';
 type AbstractionMode = 'L0' | 'L1';
+type StudioViewMode = 'formations' | 'neighborhood';
+type SubgraphFilterMode = 'all' | 'exact' | 'similar' | 'negated';
 
 interface PositionedNode extends ThematicNode {
   x: number;
@@ -48,6 +58,8 @@ interface ThematicGraphStudioProps {
   activeVerseId: number;
   books: BookMeta[];
   searchResult: SearchResult | null;
+  initialView?: StudioViewMode;
+  initialSeedLemma?: string | null;
   onJumpVerse: (verseId: number) => void;
   onRunCommand: (cmd: string, targetVersion?: string) => void;
   onClose?: () => void;
@@ -236,7 +248,7 @@ function layoutGraph(
     const colRight: PositionedNode[] = [];
 
     for (const nd of nodes) {
-      if (nd.kind === 'process') {
+      if (nd.kind === 'process' || nd.kind === 'function') {
         colCenter.push(nd);
       } else if (nd.kind === 'quality') {
         colRight.push(nd);
@@ -422,10 +434,15 @@ function buildMermaidSource(
 }
 
 export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
+  const [studioView, setStudioView] = createSignal<StudioViewMode>(props.initialView ?? 'formations');
+  const [neighborhoodSeed, setNeighborhoodSeed] = createSignal<string | null>(
+    props.initialSeedLemma ?? null
+  );
   const [scope, setScope] = createSignal<ThematicScope>('pericope');
   const [layout, setLayout] = createSignal<LayoutMode>('sfl');
   const [labelMode, setLabelMode] = createSignal<LabelMode>('both');
   const [abstraction, setAbstraction] = createSignal<AbstractionMode>('L0');
+  const [includeFunctionWords, setIncludeFunctionWords] = createSignal(false);
   const [maxNodes, setMaxNodes] = createSignal(26);
 
   const [rawGraph, setRawGraph] = createSignal<ThematicFormationGraph | null>(null);
@@ -436,6 +453,21 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
   const [selectedEdgeId, setSelectedEdgeId] = createSignal<string | null>(null);
   const [nodeDist, setNodeDist] = createSignal<DistributionalNeighbors | null>(null);
   const [nodeDistLoading, setNodeDistLoading] = createSignal(false);
+
+  // Subgraph Selection & Vector-Space Cross-Reference Diffing
+  const [subgraphSelectMode, setSubgraphSelectMode] = createSignal(false);
+  const [subgraphNodeIds, setSubgraphNodeIds] = createSignal<Set<string>>(new Set());
+  const [subgraphEdgeIds, setSubgraphEdgeIds] = createSignal<Set<string>>(new Set());
+  const [includeSimilarSubgraph, setIncludeSimilarSubgraph] = createSignal(true);
+  const [subgraphFilter, setSubgraphFilter] = createSignal<SubgraphFilterMode>('all');
+  const [subgraphResult, setSubgraphResult] = createSignal<SubgraphSearchResult | null>(null);
+  const [subgraphLoading, setSubgraphLoading] = createSignal(false);
+  const [sidebarTab, setSidebarTab] = createSignal<'inspector' | 'subgraph'>('inspector');
+
+  createEffect(() => {
+    if (props.initialView) setStudioView(props.initialView);
+    if (props.initialSeedLemma) setNeighborhoodSeed(props.initialSeedLemma);
+  });
 
   // Pan & Zoom state
   const [zoom, setZoom] = createSignal(1);
@@ -463,12 +495,13 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
     });
   });
 
-  // Recompute thematic graph from Rust WASM whenever scope / verse / maxNodes changes
+  // Recompute thematic graph from Rust WASM whenever scope / verse / maxNodes / functionWords changes
   createEffect(() => {
     const sc = scope();
     const vid = props.activeVerseId;
     const ver = props.activeVersion;
     const limit = maxNodes();
+    const incFn = includeFunctionWords();
     const searchVids =
       sc === 'verses' && props.searchResult
         ? props.searchResult.hits.map((h) => h.verse_id)
@@ -477,13 +510,160 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
     setLoading(true);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
+    setSubgraphNodeIds(new Set<string>());
+    setSubgraphEdgeIds(new Set<string>());
+    setSubgraphResult(null);
     void engineClient
-      .getThematicGraph(ver, sc, vid, searchVids, limit)
+      .getThematicGraph(ver, sc, vid, searchVids, limit, incFn)
       .then((g) => {
         setRawGraph(g);
         setLoading(false);
       })
       .catch(() => setLoading(false));
+  });
+
+  // Re-run Subgraph Cross-Reference Search whenever highlighted subgraph or similarity option changes
+  createEffect(() => {
+    const subIds = subgraphNodeIds();
+    const subEdgeIds = subgraphEdgeIds();
+    const incSim = includeSimilarSubgraph();
+    const dg = displayGraph();
+    const rg = rawGraph();
+    if (subIds.size === 0 || !rg) {
+      setSubgraphResult(null);
+      setSubgraphLoading(false);
+      return;
+    }
+
+    const selectedNodes = dg.nodes.filter((nd) => subIds.has(nd.id));
+    if (selectedNodes.length === 0) return;
+
+    const glauxPack = glaux();
+    const isHeb = rg.language === 'heb';
+
+    const queryNodes: SubgraphQueryNode[] = selectedNodes.map((nd) => {
+      const similarTerms: SubgraphSimilarTerm[] = [];
+      const seenSim = new Set<string>();
+      if (incSim && glauxPack && !isHeb && nd.kind !== 'function') {
+        const ge =
+          glauxPack.entries[nd.norm_lemma] ?? glauxPack.entries[normalizeGreekJs(nd.lemma)];
+        if (ge) {
+          for (const [lem, cos] of (ge.nb ?? []).slice(0, 8)) {
+            const nl = normalizeGreekJs(lem);
+            if (!nl || nl === nd.norm_lemma || seenSim.has(nl)) continue;
+            seenSim.add(nl);
+            similarTerms.push({
+              norm_lemma: nl,
+              lemma: lem,
+              relation: 'neighbor',
+              similarity: cos,
+            });
+          }
+          for (const [lem, sc] of (ge.up ?? []).slice(0, 4)) {
+            const nl = normalizeGreekJs(lem);
+            if (!nl || nl === nd.norm_lemma || seenSim.has(nl)) continue;
+            seenSim.add(nl);
+            similarTerms.push({
+              norm_lemma: nl,
+              lemma: lem,
+              relation: 'hypernym',
+              similarity: Math.min(0.95, Math.max(0.3, sc)),
+            });
+          }
+          for (const [lem, sc] of (ge.dn ?? []).slice(0, 4)) {
+            const nl = normalizeGreekJs(lem);
+            if (!nl || nl === nd.norm_lemma || seenSim.has(nl)) continue;
+            seenSim.add(nl);
+            similarTerms.push({
+              norm_lemma: nl,
+              lemma: lem,
+              relation: 'hyponym',
+              similarity: Math.min(0.95, Math.max(0.3, sc)),
+            });
+          }
+        }
+      }
+      return {
+        norm_lemma: nd.norm_lemma,
+        lemma: nd.lemma,
+        gloss: nd.gloss,
+        kind: nd.kind,
+        is_function_word: nd.kind === 'function',
+        similar_terms: similarTerms,
+      };
+    });
+
+    const nodeLookup = new Map(selectedNodes.map((n) => [n.id, n]));
+    const queryEdges: SubgraphQueryEdge[] = dg.edges
+      .filter(
+        (e) =>
+          (subIds.has(e.source) && subIds.has(e.target)) || subEdgeIds.has(e.id)
+      )
+      .map((e) => {
+        const s = nodeLookup.get(e.source);
+        const t = nodeLookup.get(e.target);
+        return {
+          source_norm: s?.norm_lemma ?? e.source,
+          target_norm: t?.norm_lemma ?? e.target,
+          relation: e.relation,
+          role_code: e.role_code,
+          negated: e.negated,
+        };
+      });
+
+    const anchorIds = new Set<number>([props.activeVerseId]);
+    for (const nd of selectedNodes) {
+      for (const v of nd.verses.slice(0, 3)) anchorIds.add(v.verse_id);
+    }
+
+    setSubgraphLoading(true);
+    void engineClient
+      .searchThematicSubgraph({
+        version_code: rg.version_code,
+        nodes: queryNodes,
+        edges: queryEdges,
+        anchor_verse_ids: [...anchorIds],
+        include_similar: incSim,
+        max_results: 45,
+      })
+      .then((res) => {
+        setSubgraphResult(res);
+        setSubgraphLoading(false);
+      })
+      .catch(() => setSubgraphLoading(false));
+  });
+
+  function toggleSubgraphNode(nodeId: string) {
+    setSubgraphNodeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
+      if (next.size > 0) setSidebarTab('subgraph');
+      return next;
+    });
+  }
+
+  function selectEdgeAsSubgraph(edge: ThematicEdge) {
+    setSubgraphNodeIds(new Set<string>([edge.source, edge.target]));
+    setSubgraphEdgeIds(new Set<string>([edge.id]));
+    setSidebarTab('subgraph');
+  }
+
+  function clearSubgraph() {
+    setSubgraphNodeIds(new Set<string>());
+    setSubgraphEdgeIds(new Set<string>());
+    setSubgraphResult(null);
+    setSidebarTab('inspector');
+  }
+
+  const filteredSubgraphHits = createMemo(() => {
+    const res = subgraphResult();
+    if (!res) return [];
+    const f = subgraphFilter();
+    if (f === 'all') return res.hits;
+    if (f === 'exact') return res.hits.filter((h) => h.match_tier === 'exact');
+    if (f === 'similar') return res.hits.filter((h) => h.match_tier === 'similar' || h.match_tier === 'partial');
+    return res.hits.filter((h) => h.polarity_flipped || h.verse_negated);
   });
 
   const displayGraph = createMemo<RenderGraph>(() => {
@@ -660,6 +840,67 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
 
   return (
     <div class="tf-studio">
+      {/* STUDIO MODE SWITCHER */}
+      <div class="tf-studio-modes">
+        <SegmentTabs
+          ariaLabel="Studio Mode"
+          value={studioView()}
+          onChange={(v) => setStudioView(v as StudioViewMode)}
+          options={[
+            { value: 'formations', label: 'Thematic Formations (SFL)' },
+            { value: 'neighborhood', label: 'Semantic Neighborhood (POS Hierarchy)' },
+          ]}
+        />
+        <Show when={studioView() === 'formations'}>
+          <div class="tf-studio-mode-actions">
+            <label
+              class="tf-check-pill"
+              title="Include low-abstraction function words and logical operators (negators, conditionals, prepositions) for polarity and operator diffing"
+            >
+              <input
+                type="checkbox"
+                checked={includeFunctionWords()}
+                onChange={(e) => setIncludeFunctionWords(e.currentTarget.checked)}
+              />
+              <span>Function Words</span>
+            </label>
+            <button
+              type="button"
+              class={`btn btn-xs ${subgraphSelectMode() ? 'btn-primary' : ''}`}
+              onClick={() => setSubgraphSelectMode((v) => !v)}
+              title="Toggle subgraph highlight mode (or Shift+Click any nodes to build a cross-reference subgraph)"
+            >
+              <GitCompare size={12} />
+              {subgraphSelectMode()
+                ? `Selecting Subgraph (${subgraphNodeIds().size})`
+                : subgraphNodeIds().size > 0
+                  ? `Subgraph (${subgraphNodeIds().size})`
+                  : 'Select Subgraph'}
+            </button>
+            <Show when={subgraphNodeIds().size > 0}>
+              <button type="button" class="btn btn-xs" onClick={clearSubgraph}>
+                Clear ({subgraphNodeIds().size})
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </div>
+
+      <Show
+        when={studioView() === 'formations'}
+        fallback={
+          <SemanticNeighborhoodGraph
+            versionCode={rawGraph()?.version_code ?? props.activeVersion}
+            seedLemma={neighborhoodSeed()}
+            glaux={glaux()}
+            onSelectSeed={setNeighborhoodSeed}
+            onJumpLemmaSearch={(lemma) => {
+              props.onRunCommand(`.${lemma}`, rawGraph()?.version_code ?? props.activeVersion);
+              props.onClose?.();
+            }}
+          />
+        }
+      >
       {/* TOP CONTROL BAR */}
       <div class="tf-toolbar">
         <div class="tf-toolbar-group">
@@ -738,6 +979,11 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
           <span class="tf-leg-pill tf-leg-quality">
             <span class="tf-shape-diamond" /> Quality / Circumstance
           </span>
+          <Show when={includeFunctionWords()}>
+            <span class="tf-leg-pill tf-leg-function">
+              <span class="tf-shape-fn" /> Function / Operator
+            </span>
+          </Show>
           <span class="tf-leg-pill tf-leg-neg">
             <span class="tf-shape-neg" /> Negated (¬)
           </span>
@@ -863,15 +1109,23 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                   {(g) => {
                     const active = () => isHighlightedEdge(g.edge);
                     const isSel = () => selectedEdgeId() === g.edge.id;
+                    const inSub = () =>
+                      subgraphEdgeIds().has(g.edge.id) ||
+                      (subgraphNodeIds().has(g.edge.source) && subgraphNodeIds().has(g.edge.target));
                     const strokeW = Math.min(4.2, 1.35 + Math.log2(g.edge.weight + 1) * 0.7);
                     return (
                       <g
                         data-interactive="true"
-                        class={`tf-edge ${active() ? '' : 'is-dim'} ${isSel() ? 'is-selected' : ''}`}
+                        class={`tf-edge ${active() ? '' : 'is-dim'} ${isSel() ? 'is-selected' : ''} ${inSub() ? 'in-subgraph' : ''}`}
                         onClick={(ev) => {
                           ev.stopPropagation();
+                          if (ev.shiftKey || subgraphSelectMode()) {
+                            selectEdgeAsSubgraph(g.edge);
+                            return;
+                          }
                           setSelectedNodeId(null);
                           setSelectedEdgeId(g.edge.id);
+                          setSidebarTab('inspector');
                         }}
                       >
                         <path d={g.d} fill="none" stroke="transparent" stroke-width="14" />
@@ -924,6 +1178,7 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                   {(nd) => {
                     const active = () => isHighlightedNode(nd);
                     const isSel = () => selectedNodeId() === nd.id;
+                    const inSub = () => subgraphNodeIds().has(nd.id);
                     const primaryText = () =>
                       labelMode() === 'gloss' ? nd.gloss || nd.lemma : nd.lemma;
                     const secondaryText = () =>
@@ -933,12 +1188,17 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                     return (
                       <g
                         data-interactive="true"
-                        class={`tf-node tf-node-${nd.kind} ${active() ? '' : 'is-dim'} ${isSel() ? 'is-selected' : ''}`}
+                        class={`tf-node tf-node-${nd.kind} ${active() ? '' : 'is-dim'} ${isSel() ? 'is-selected' : ''} ${inSub() ? 'in-subgraph' : ''}`}
                         transform={`translate(${nd.x.toFixed(1)}, ${nd.y.toFixed(1)})`}
                         onClick={(ev) => {
                           ev.stopPropagation();
+                          if (ev.shiftKey || subgraphSelectMode()) {
+                            toggleSubgraphNode(nd.id);
+                            return;
+                          }
                           setSelectedEdgeId(null);
                           setSelectedNodeId(nd.id);
+                          setSidebarTab('inspector');
                         }}
                       >
                         <Show when={nd.kind === 'participant'}>
@@ -966,6 +1226,12 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                             class="tf-node-shape"
                           />
                         </Show>
+                        <Show when={nd.kind === 'function'}>
+                          <polygon
+                            points={`${-nd.w / 2 + 10},${-nd.h / 2} ${nd.w / 2 - 10},${-nd.h / 2} ${nd.w / 2},0 ${nd.w / 2 - 10},${nd.h / 2} ${-nd.w / 2 + 10},${nd.h / 2} ${-nd.w / 2},0`}
+                            class="tf-node-shape"
+                          />
+                        </Show>
 
                         <text
                           y={secondaryText() ? -6 : 1}
@@ -984,6 +1250,16 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                           >
                             {secondaryText()}
                           </text>
+                        </Show>
+
+                        {/* Subgraph selected checkmark */}
+                        <Show when={inSub()}>
+                          <g transform={`translate(${(-nd.w / 2 + 4).toFixed(1)}, ${(-nd.h / 2 + 2).toFixed(1)})`}>
+                            <circle r="8" fill="#10b981" />
+                            <text text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="9" font-weight="700">
+                              ✓
+                            </text>
+                          </g>
                         </Show>
 
                         {/* Frequency or L1-collapsed badge */}
@@ -1006,9 +1282,204 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
           </Show>
         </div>
 
-        {/* INSPECTOR & RECURRING FORMATIONS SIDEBAR */}
+        {/* INSPECTOR & SUBGRAPH CROSS-REFERENCES SIDEBAR */}
         <aside class="tf-inspector">
-          <Show when={selectedNode()}>
+          <Show when={subgraphNodeIds().size > 0}>
+            <div class="tf-sidebar-tabs">
+              <button
+                type="button"
+                class={`tf-sidebar-tab ${sidebarTab() === 'subgraph' ? 'active' : ''}`}
+                onClick={() => setSidebarTab('subgraph')}
+              >
+                <GitCompare size={12} /> Subgraph X-Refs ({subgraphResult()?.hits.length ?? '…'})
+              </button>
+              <button
+                type="button"
+                class={`tf-sidebar-tab ${sidebarTab() === 'inspector' ? 'active' : ''}`}
+                onClick={() => setSidebarTab('inspector')}
+              >
+                Inspector
+              </button>
+            </div>
+          </Show>
+
+          <Show when={subgraphNodeIds().size > 0 && sidebarTab() === 'subgraph'}>
+            <div class="tf-insp-body">
+              <div class="tf-insp-label">
+                Highlighted Subgraph ({subgraphNodeIds().size} nodes)
+              </div>
+              <div class="tf-chip-wrap" style={{ 'margin-bottom': '8px' }}>
+                <For each={displayGraph().nodes.filter((n) => subgraphNodeIds().has(n.id))}>
+                  {(nd) => (
+                    <button
+                      type="button"
+                      class="tf-mini-chip clickable"
+                      onClick={() => toggleSubgraphNode(nd.id)}
+                      title="Click to remove from subgraph query"
+                    >
+                      <span class={isHebGraph() ? 'text-heb' : 'text-grc'}>{nd.lemma}</span>
+                      <Show when={nd.gloss}>
+                        <span class="tf-chip-gloss">{nd.gloss}</span>
+                      </Show>
+                      <span class="pane-meta">×</span>
+                    </button>
+                  )}
+                </For>
+              </div>
+
+              <label class="tf-check-pill" style={{ 'margin-bottom': '8px' }}>
+                <input
+                  type="checkbox"
+                  checked={includeSimilarSubgraph()}
+                  onChange={(e) => setIncludeSimilarSubgraph(e.currentTarget.checked)}
+                />
+                <span>Include Vector-Space Substitutes (synonyms / hypernyms / hyponyms)</span>
+              </label>
+
+              <Show when={(subgraphResult()?.expanded_terms?.length ?? 0) > 0}>
+                <div class="tf-insp-section">
+                  <div class="tf-subhead">Vector Substitutes Matched Across Corpus</div>
+                  <div class="tf-chip-wrap">
+                    <For each={subgraphResult()?.expanded_terms ?? []}>
+                      {(slot) => (
+                        <For each={slot.substitutes.slice(0, 4)}>
+                          {(sub) => (
+                            <span class="tf-mini-chip">
+                              <span class={isHebGraph() ? 'text-heb' : 'text-grc'}>
+                                {slot.query_lemma} → {sub.lemma}
+                              </span>
+                              <span class="pane-meta">{sub.similarity.toFixed(2)}</span>
+                            </span>
+                          )}
+                        </For>
+                      )}
+                    </For>
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={subgraphResult()}>
+                {(res) => (
+                  <>
+                    <div class="tf-sub-filters">
+                      <button
+                        type="button"
+                        class={`tf-sub-filter ${subgraphFilter() === 'all' ? 'active' : ''}`}
+                        onClick={() => setSubgraphFilter('all')}
+                      >
+                        All ({res().hits.length})
+                      </button>
+                      <button
+                        type="button"
+                        class={`tf-sub-filter ${subgraphFilter() === 'exact' ? 'active' : ''}`}
+                        onClick={() => setSubgraphFilter('exact')}
+                      >
+                        Exact ({res().exact_count})
+                      </button>
+                      <button
+                        type="button"
+                        class={`tf-sub-filter ${subgraphFilter() === 'similar' ? 'active' : ''}`}
+                        onClick={() => setSubgraphFilter('similar')}
+                      >
+                        Similar ({res().similar_count})
+                      </button>
+                      <button
+                        type="button"
+                        class={`tf-sub-filter is-neg ${subgraphFilter() === 'negated' ? 'active' : ''}`}
+                        onClick={() => setSubgraphFilter('negated')}
+                      >
+                        Negated Flip ¬ ({res().negated_flip_count})
+                      </button>
+                    </div>
+
+                    <div class="tf-xref-list">
+                      <For each={filteredSubgraphHits()}>
+                        {(hit) => (
+                          <button
+                            type="button"
+                            class={`tf-xref-card ${hit.polarity_flipped ? 'is-flipped' : ''}`}
+                            onClick={() => {
+                              props.onJumpVerse(hit.verse_id);
+                              props.onClose?.();
+                            }}
+                          >
+                            <div class="tf-xref-head">
+                              <span class="tf-xref-ref">{hit.reference}</span>
+                              <div class="tf-xref-badges">
+                                <span class={`tf-tier-badge is-${hit.match_tier}`}>
+                                  {hit.match_tier === 'exact'
+                                    ? 'EXACT'
+                                    : `${hit.match_tier.toUpperCase()} ${hit.similarity_score.toFixed(2)}`}
+                                </span>
+                                <Show when={hit.polarity_flipped}>
+                                  <span class="tf-flip-badge">¬ FLIPPED</span>
+                                </Show>
+                              </div>
+                            </div>
+
+                            <div class="tf-xref-slots">
+                              <For each={hit.matched_slots}>
+                                {(sl) => (
+                                  <span
+                                    class={`tf-slot-pill ${sl.match_kind === 'exact' ? 'is-exact' : 'is-sim'}`}
+                                  >
+                                    <Show
+                                      when={sl.match_kind === 'exact'}
+                                      fallback={
+                                        <>
+                                          {sl.query_lemma} → <strong>{sl.matched_lemma}</strong>
+                                          {sl.matched_gloss ? ` (${sl.matched_gloss})` : ''}{' '}
+                                          {sl.similarity.toFixed(2)}
+                                        </>
+                                      }
+                                    >
+                                      <strong>{sl.matched_lemma}</strong>
+                                      {sl.matched_gloss ? ` (${sl.matched_gloss})` : ''}
+                                    </Show>
+                                  </span>
+                                )}
+                              </For>
+                            </div>
+
+                            <Show when={hit.added_operators.length > 0 || hit.missing_operators.length > 0}>
+                              <div class="tf-op-diff-row">
+                                <For each={hit.added_operators}>
+                                  {(op) => (
+                                    <span class={`tf-op-chip is-add ${op.is_negation ? 'is-neg' : ''}`}>
+                                      + {op.lemma}
+                                      {op.gloss ? ` (${op.gloss})` : ''}
+                                    </span>
+                                  )}
+                                </For>
+                                <For each={hit.missing_operators}>
+                                  {(op) => (
+                                    <span class={`tf-op-chip is-miss ${op.is_negation ? 'is-neg' : ''}`}>
+                                      − {op.lemma}
+                                      {op.gloss ? ` (${op.gloss})` : ''}
+                                    </span>
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
+
+                            <div class="tf-xref-snippet">{hit.snippet}</div>
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </>
+                )}
+              </Show>
+
+              <Show when={subgraphLoading()}>
+                <div class="pane-meta" style={{ padding: '8px 0' }}>
+                  Searching corpus for exact, similar &amp; polarity-flipped subgraph cross-references…
+                </div>
+              </Show>
+            </div>
+          </Show>
+
+          <Show when={(subgraphNodeIds().size === 0 || sidebarTab() === 'inspector') && selectedNode()}>
             {(nd) => {
               const gEntry = () => selectedGlauxEntry();
               const procType = () => {
@@ -1044,6 +1515,26 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                       }}
                     >
                       Search Lemma <ArrowUpRight size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      class={`btn btn-xs ${subgraphNodeIds().has(nd().id) ? 'btn-primary' : ''}`}
+                      onClick={() => toggleSubgraphNode(nd().id)}
+                      title="Include or remove this term in the Subgraph Cross-Reference query"
+                    >
+                      <GitCompare size={11} />
+                      {subgraphNodeIds().has(nd().id) ? 'In Subgraph ✓' : '+ Add to Subgraph'}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs"
+                      onClick={() => {
+                        setNeighborhoodSeed(nd().lemma);
+                        setStudioView('neighborhood');
+                      }}
+                      title="Open POS-colored Semantic Neighborhood hierarchy centered on this term"
+                    >
+                      <Layers size={11} /> Neighborhood →
                     </button>
                     <button
                       type="button"
@@ -1195,7 +1686,7 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
             }}
           </Show>
 
-          <Show when={!selectedNode() && selectedEdge()}>
+          <Show when={(subgraphNodeIds().size === 0 || sidebarTab() === 'inspector') && !selectedNode() && selectedEdge()}>
             {(ed) => {
               const src = () => nodeById().get(ed().source);
               const tgt = () => nodeById().get(ed().target);
@@ -1213,6 +1704,15 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                     <div class={isHebGraph() ? 'text-heb' : 'text-grc'} style={{ 'font-weight': 600 }}>
                       {tgt()?.lemma} {tgt()?.gloss ? `(${tgt()?.gloss})` : ''}
                     </div>
+                  </div>
+                  <div class="tf-insp-actions" style={{ 'margin-top': '8px' }}>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-primary"
+                      onClick={() => selectEdgeAsSubgraph(ed())}
+                    >
+                      <Search size={11} /> Find Subgraph Cross-Refs →
+                    </button>
                   </div>
                   <div class="tf-insp-section">
                     <div class="tf-insp-label">Attested Verses ({ed().verses.length})</div>
@@ -1238,11 +1738,11 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
             }}
           </Show>
 
-          <Show when={!selectedNode() && !selectedEdge()}>
+          <Show when={(subgraphNodeIds().size === 0 || sidebarTab() === 'inspector') && !selectedNode() && !selectedEdge()}>
             <div class="tf-insp-body">
               <div class="tf-insp-label">Top Recurring Thematic Formations</div>
               <p class="pane-meta" style={{ margin: '0 0 8px' }}>
-                Click any node or arrow in the graph to inspect its distributional field &amp; verse provenance, or jump from a formation below.
+                Click any node or arrow to inspect its field, or <strong>Shift+Click</strong> nodes (or toggle Select Subgraph) to find exact, vector-similar, and negated cross-references.
               </p>
               <div class="tf-pattern-list">
                 <For each={rawGraph()?.top_formations ?? []}>
@@ -1271,6 +1771,7 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
           </Show>
         </aside>
       </div>
+      </Show>
     </div>
   );
 }

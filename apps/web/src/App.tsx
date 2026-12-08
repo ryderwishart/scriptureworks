@@ -198,6 +198,8 @@ export function App() {
   const [activeModal, setActiveModal] = createSignal<ActiveModal>(null);
   const [atlasPlaceQuery, setAtlasPlaceQuery] = createSignal<string | null>(null);
   const [atlasInitialTab, setAtlasInitialTab] = createSignal<'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null>(null);
+  const [thematicsInitialView, setThematicsInitialView] = createSignal<'formations' | 'neighborhood' | null>(null);
+  const [thematicsSeedLemma, setThematicsSeedLemma] = createSignal<string | null>(null);
   const [hgData, setHgData] = createSignal<HistoryGlobeDataPack | null>(null);
   const [hgArticles, setHgArticles] = createSignal<HistoryGlobeArticlesPack | null>(null);
   const hgIndexes = createMemo(() => {
@@ -2113,7 +2115,11 @@ export function App() {
             onOpenReport={() => setActiveModal('report')}
             onOpenManuscripts={() => setActiveModal('manuscripts')}
             onOpenPhrasing={() => setActiveModal('phrasing')}
-            onOpenThematics={() => setActiveModal('thematics')}
+            onOpenThematics={(opts) => {
+              setThematicsInitialView(opts?.view ?? 'formations');
+              setThematicsSeedLemma(opts?.seedLemma ?? null);
+              setActiveModal('thematics');
+            }}
             onOpenLibrary={() => setActiveModal('library')}
             onOpenAtlas={(placeName) => {
               setAtlasPlaceQuery(placeName ?? null);
@@ -2148,7 +2154,11 @@ export function App() {
               onOpenReport={() => setActiveModal('report')}
               onOpenManuscripts={() => setActiveModal('manuscripts')}
               onOpenPhrasing={() => setActiveModal('phrasing')}
-              onOpenThematics={() => setActiveModal('thematics')}
+              onOpenThematics={(opts) => {
+                setThematicsInitialView(opts?.view ?? 'formations');
+                setThematicsSeedLemma(opts?.seedLemma ?? null);
+                setActiveModal('thematics');
+              }}
               onOpenLibrary={() => setActiveModal('library')}
               onOpenAtlas={(placeName) => {
                 setAtlasPlaceQuery(placeName ?? null);
@@ -2468,9 +2478,13 @@ export function App() {
             setActiveModal(null);
             setAtlasPlaceQuery(null);
             setAtlasInitialTab(null);
+            setThematicsInitialView(null);
+            setThematicsSeedLemma(null);
           }}
           atlasPlaceQuery={atlasPlaceQuery()}
           atlasInitialTab={atlasInitialTab()}
+          thematicsInitialView={thematicsInitialView()}
+          thematicsSeedLemma={thematicsSeedLemma()}
           books={books()}
           textPacks={textPacks()}
           allManifests={allManifests()}
