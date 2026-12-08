@@ -26,7 +26,7 @@
   - **CNTR Early NT Manuscript Collation (`CNTR-MSS`)** — 𝔓45–𝔓75, א, B, A, C, D, W
   - **325,259** ranked Treasury of Scripture Knowledge / OpenBible cross-references (`XREFS`)
   - **68,993** Church Fathers commentary excerpts across **336 patristic authors** (AD 50–1300) (`FATHERS`)
-  - **4,263** STEPBible TIPNR biblical people, places & entities (`TIPNR`) + interactive **Biblical Atlas**
+  - **4,263** STEPBible TIPNR biblical people, places & entities (`TIPNR`) + offline **Biblical Atlas & Historical Geography** (1,271 places, state borders 3500 BC–AD 1300, 62 journeys, 329 events, 60 battles, 773 ancient writer citations under CC BY 4.0 + 746 verbatim place articles & 200 answered questions under CC BY-NC-ND 4.0 from [History Globe](https://historyglobe.app) — see [ATTRIBUTIONS.md](./ATTRIBUTIONS.md))
   - Direct **IIIF / High-Res Manuscript Deep-Zoom Viewer** (Sinaiticus, Vaticanus, Bezae, 𝔓66, 𝔓46, Leningradensis, Dead Sea Scrolls, NTVMR)
 
 ## Power Tools & Shortcuts

@@ -2684,14 +2684,98 @@ button.sw-badge:hover {
   gap: 5px;
 }
 
+.atlas-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atlas-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atlas-preset-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.atlas-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+}
+
+.atlas-search-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  padding: 2px 7px;
+  color: var(--muted-foreground);
+}
+
+.atlas-search-input {
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0.78rem;
+  outline: none;
+  min-width: 150px;
+}
+
+.atlas-layer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+
+.atlas-search-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
 .atlas-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 0.85fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.95fr);
   gap: 12px;
-  margin-top: 10px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .atlas-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.atlas-main-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 .atlas-map-wrap {
+  position: relative;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -2702,20 +2786,446 @@ button.sw-badge:hover {
   display: block;
   width: 100%;
   height: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.atlas-svg:active {
+  cursor: grabbing;
+}
+
+.atlas-map-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+}
+
+.atlas-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+
+.atlas-dot-ring {
+  background: var(--surface);
+  border: 1.5px solid var(--muted-foreground);
+}
+
+.atlas-globe-wrap {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.atlas-globe-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.atlas-globe-iframe {
+  display: block;
+  width: 100%;
+  height: 440px;
+  border: none;
+  background: #0a101d;
+}
+
+.atlas-timeline-bar {
+  padding: 8px 10px;
+}
+
+.atlas-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.atlas-year-slider {
+  width: 100%;
+  margin: 6px 0;
+  accent-color: var(--semantic-blue);
+}
+
+.atlas-era-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .atlas-sidebar {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 
+.atlas-dossier-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.atlas-dossier-body {
+  max-height: 490px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.atlas-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atlas-prose {
+  margin: 0 0 8px 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--foreground);
+}
+
+.atlas-prose:last-child {
+  margin-bottom: 0;
+}
+
+.atlas-article-body {
+  margin-top: 8px;
+}
+
+.atlas-ext-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+
+.atlas-ext-links a,
+.atlas-license-callout a,
+.atlas-footer a {
+  color: var(--semantic-blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.atlas-site-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 0.78rem;
+  border-bottom: 1px dashed var(--border);
+}
+
+.atlas-site-row:last-child {
+  border-bottom: none;
+}
+
+.atlas-verse-chips,
 .atlas-site-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-height: 220px;
+  max-height: 170px;
   overflow-y: auto;
+}
+
+.atlas-source-list {
+  margin: 4px 0 0 16px;
+  padding: 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.atlas-license-callout {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in oklch, var(--semantic-amber) 38%, var(--border));
+  background: color-mix(in oklch, var(--semantic-amber) 10%, var(--surface));
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+.atlas-tour-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.atlas-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.atlas-list-row.active,
+.atlas-list-row:hover {
+  border-color: var(--semantic-blue);
+  background: color-mix(in oklch, var(--semantic-blue) 10%, var(--surface));
+}
+
+.atlas-stop-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.8rem;
+}
+
+.atlas-qa-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-size: 0.82rem;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.atlas-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+}
+
+.atlas-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atlas-license-drawer {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+.atlas-pin-tooltip {
+  position: absolute;
+  left: 10px;
+  bottom: 34px;
+  max-width: min(360px, calc(100% - 20px));
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in oklch, var(--popover) 95%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-soft-lg);
+  font-size: 0.78rem;
+  z-index: 5;
+}
+
+.atlas-pin-tooltip-desc {
+  margin-top: 4px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--foreground);
+}
+
+/* ============================================================================
+ * Linked Location Tokens in Scripture Text
+ * ============================================================================ */
+.tok-place {
+  text-decoration: underline dotted 1.5px color-mix(in oklch, var(--semantic-amber) 75%, transparent);
+  text-underline-offset: 3px;
+}
+
+.tok-place:hover,
+.tok-place.tok-place-linked {
+  background: color-mix(in oklch, var(--semantic-amber) 20%, transparent);
+  text-decoration: underline solid 1.5px var(--semantic-amber);
+  text-underline-offset: 3px;
+}
+
+/* ============================================================================
+ * Contextual Bottom-Right Passage Map Widget
+ * ============================================================================ */
+.passage-map-pill {
+  position: fixed;
+  right: 14px;
+  bottom: 36px;
+  z-index: 45;
+}
+
+.passage-map-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 0.77rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-soft-lg);
+  cursor: pointer;
+}
+
+.passage-map-pill-btn:hover {
+  border-color: var(--semantic-amber);
+}
+
+.passage-map-widget {
+  position: fixed;
+  right: 14px;
+  bottom: 36px;
+  width: 336px;
+  max-width: calc(100vw - 24px);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: color-mix(in oklch, var(--popover) 96%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-soft-lg);
+}
+
+@media (max-width: 760px) {
+  .passage-map-widget {
+    display: none;
+  }
+}
+
+.passage-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.passage-map-title {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.passage-map-canvas {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--background);
+}
+
+.passage-map-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.passage-map-tooltip {
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in oklch, var(--semantic-amber) 35%, var(--border));
+  background: var(--surface);
+  font-size: 0.76rem;
+}
+
+.passage-map-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.passage-map-entity-desc {
+  margin-top: 4px;
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: var(--foreground);
+}
+
+.passage-map-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.passage-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.passage-map-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 56px;
+  overflow-y: auto;
+}
+
+.passage-map-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px solid var(--border);
+}
+
+.passage-map-lic-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.7rem;
+  color: var(--semantic-blue);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* Personal Verse Highlight Swatches & Calm Feathered Marker Tints */

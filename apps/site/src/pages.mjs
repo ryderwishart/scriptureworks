@@ -30,6 +30,8 @@ export const PACKS_CATALOG = [
   { code: 'XREFS', name: 'Treasury of Scripture Knowledge / OpenBible', kind: 'Cross-References', details: '325,259 vote-ranked cross-references linked to every verse', license: 'CC BY 4.0' },
   { code: 'FATHERS', name: 'Ancient Church Fathers & Patristic Catenae', kind: 'Commentaries', details: '68,993 patristic commentary excerpts across 336 authors (AD 50–1300)', license: 'Public Domain / Open' },
   { code: 'TIPNR', name: 'STEPBible Proper Nouns (People, Places & Atlas)', kind: 'Entities & Atlas', details: '4,263 biblical people, places & offline historical geography map', license: 'CC BY 4.0' },
+  { code: 'HG-GEO', name: 'History Globe Historical Geography Data', kind: 'Atlas & Geography', details: '1,271 places, borders (3500 BC–AD 1300), 62 journeys, 329 events, 60 battles & 773 ancient writer notes (History Globe / OpenBible / STEPBible / Cliopatria / Itiner-e / RiverATLAS / Pleiades / Natural Earth)', license: 'CC BY 4.0' },
+  { code: 'HG-TEXT', name: 'History Globe Place Articles & Answered Questions', kind: 'Historical Articles', details: '746 place articles & 200 answered questions by Vadym Arnaut — stored separately and displayed verbatim & unchanged (non-commercial; EU TDM reserved)', license: 'CC BY-NC-ND 4.0' },
 ];
 
 export const SHARE_SECTION_HTML = `
@@ -333,8 +335,8 @@ export function buildPages() {
         </article>
         <article class="w98-groupbox white">
           <h3>📜 Manuscripts &amp; Biblical Atlas</h3>
-          <p>CNTR early manuscript collation (𝔓45–𝔓75, א, B, A, C, D, W), deep-zoom IIIF folios (Codex Vaticanus &amp; Bezae), and an offline historical geography atlas linked to STEPBible TIPNR.</p>
-          <p><a href="/features/">Browse All 25 Packs →</a></p>
+          <p>CNTR early manuscript collation (𝔓45–𝔓75, א, B, A, C, D, W), deep-zoom IIIF folios (Codex Vaticanus &amp; Bezae), and an offline Biblical Atlas with 1,271 historical places, borders from 3500 BC to AD 1300, 62 journeys, ancient writers, and verbatim articles powered by History Globe (CC BY 4.0 / CC BY-NC-ND 4.0).</p>
+          <p><a href="/features/">Browse All 25+ Packs →</a></p>
         </article>
       </div>
     </div>

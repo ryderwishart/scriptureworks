@@ -32,5 +32,19 @@ ScriptureWorks is a **100% free, non-commercial gift to pastors and scholars eve
     Computed empirically in real time from the loaded primary-source corpora, inspired by James Barr (*The Semantics of Biblical Language*, 1961), Stanley E. Porter (Systemic Functional Linguistics & Verbal Aspect), Charles Ruhl (*On Monosemy*), Talmy Givón (Distributional Markedness), and Ryder Wishart (*Monosemy*, *Lexical Field Theory*, *Factors of Register Variation*).
 13. **Manuscript Deep-Zoom / IIIF Links**  
     Codex Sinaiticus Project, Biblioteca Apostolica Vaticana (DigiVatLib IIIF), Cambridge Digital Library (Codex Bezae IIIF), INTF/NTVMR (Münster), Leon Levy Dead Sea Scrolls Digital Library (IAA), and Tanach.us.
-12. **Tribute**  
+14. **History Globe Open Historical Geography Data (`HG-GEO`)** — CC BY 4.0 (`history-globe-data.json`)  
+    https://historyglobe.app (Vadym Arnaut, `https://historyglobe.app/api/v1/`) — 1,271 biblical places, verse/chapter links, 62 journeys, 329 dated events, 60 battles, 773 ancient extra-biblical writer citations, Cliopatria state borders (3500 BC–AD 1300), Itiner-e v1.3 Roman roads, and RiverATLAS rivers. Upstream datasets retain their respective licenses:
+    - OpenBible.info Bible Geocoding Data — CC BY 4.0 (`github.com/openbibleinfo/Bible-Geocoding-Data`)
+    - STEPBible TIPNR — CC BY 4.0 (Tyndale House, Cambridge)
+    - Pleiades Gazetteer — CC BY 3.0 US (`pleiades.stoa.org`, AWMC / ISAW NYU)
+    - Cliopatria (Seshat Global History Databank) — CC BY 4.0
+    - Itiner-e v1.3 Roman Roads (de Soto et al., 2025) — CC BY 4.0
+    - RiverATLAS (Linke et al., 2019) — CC BY 4.0
+    - Wikidata — CC0 1.0
+    - Natural Earth 50m Land Coastlines (`naturalearthdata.com`) — Public Domain
+15. **History Globe Place Articles & Answered Questions (`HG-TEXT`)** — CC BY-NC-ND 4.0 (`history-globe-articles.json`)  
+    https://historyglobe.app (Vadym Arnaut) — 746 English place articles and 200 English answered questions, stored in a strictly separate pack and displayed **100% verbatim and unchanged** for non-commercial use only, with credit and license links. No derivatives or translations are distributed. Text and data mining (including ML training/evaluation) is reserved by the copyright holder (EU Directive 2019/790 Art. 4(3)), respected via `tdm-reservation: 1` and `robots.txt`.
+16. **Optional Online 3D Globe Embed (`historyglobe.app`)** — AGPL-3.0-or-later (External Web App)  
+    When the user switches the Biblical Atlas to the optional **3D Globe (Online)** tab, ScriptureWorks embeds `https://historyglobe.app/?embed=1` via the official iframe protocol (`github.com/ArVaViT/history-globe`). Zero AGPL-3.0 source code is copied into MIT-licensed ScriptureWorks.
+17. **Tribute**  
     Inspired by the speed, Command Line, live hover Analysis/Use workflow, and original-language discipline of **BibleWorks** (1992–2018). ScriptureWorks is an independent project and is not affiliated with BibleWorks, LLC.

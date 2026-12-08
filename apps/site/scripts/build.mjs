@@ -390,6 +390,7 @@ ${sitemapUrls
   // 7. Generate robots.txt
   const robotsTxt = `User-agent: *
 Allow: /
+Disallow: /packs/history-globe-articles.json
 
 Sitemap: ${SITE_URL}/sitemap.xml
 `;

@@ -43,6 +43,8 @@ export interface SavedVerseList {
 interface ToolModalsProps {
   modal: ActiveModal;
   onClose: () => void;
+  atlasPlaceQuery?: string | null;
+  atlasInitialTab?: 'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null;
   books: BookMeta[];
   textPacks: PackManifest[];
   allManifests: PackManifest[];
@@ -909,6 +911,10 @@ export function ToolModals(props: ToolModalsProps) {
 
         <div class="lex-title">Power Tools</div>
         <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '6px', 'margin-bottom': '10px' }}>
+          <button type="button" class="btn btn-primary" onClick={() => props.onOpenModal('thematics')}>Thematic Formations Graph</button>
+          <button type="button" class="btn" onClick={() => props.onOpenModal('atlas')}>Biblical Atlas</button>
+          <button type="button" class="btn" onClick={() => props.onOpenModal('phrasing')}>Phrasing &amp; Arcing Studio</button>
+          <button type="button" class="btn" onClick={() => props.onOpenModal('manuscripts')}>Deep-Zoom Manuscripts</button>
           <button type="button" class="btn" onClick={() => props.onOpenModal('gse')}>Graphical Search (GSE)</button>
           <button type="button" class="btn" onClick={() => props.onOpenModal('wlm')}>Word List Manager</button>
           <button type="button" class="btn" onClick={() => props.onOpenModal('vlm')}>Verse List Manager</button>
@@ -1025,8 +1031,17 @@ export function ToolModals(props: ToolModalsProps) {
           </tbody>
         </table>
 
+        <div class="atlas-license-callout" style={{ 'margin-bottom': '12px' }}>
+          <strong>Software License:</strong> ScriptureWorks source code is{' '}
+          <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer">
+            MIT-licensed
+          </a>{' '}
+          (zero AGPL code copied). Bundled texts, lexicons, and historical geography datasets remain governed by their
+          respective open and non-commercial licenses listed below.
+        </div>
+
         <div class="lex-title">Loaded Primary Source Packs &amp; Open Licenses</div>
-        <table class="forms-table">
+        <table class="forms-table" style={{ 'margin-bottom': '14px' }}>
           <thead>
             <tr>
               <th>Code</th>
@@ -1046,6 +1061,62 @@ export function ToolModals(props: ToolModalsProps) {
                 </tr>
               )}
             </For>
+          </tbody>
+        </table>
+
+        <div class="lex-title">Bundled Reference, Geography &amp; Corpus Packs</div>
+        <table class="forms-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Title &amp; Attribution</th>
+              <th>Kind</th>
+              <th>License</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><Badge variant="outline" mono>HG-GEO</Badge></td>
+              <td>
+                <a href="https://historyglobe.app" target="_blank" rel="noopener noreferrer">
+                  History Globe
+                </a>{' '}
+                Historical Geography (1,271 places, borders 3500 BC–AD 1300, 62 journeys, 329 events, 60 battles, 773
+                ancient writer notes) — Vadym Arnaut; OpenBible.info; STEPBible TIPNR; Cliopatria; Itiner-e;
+                RiverATLAS; Pleiades (CC BY 3.0 US); Wikidata (CC0); Natural Earth (PD)
+              </td>
+              <td>Atlas &amp; Geography</td>
+              <td>
+                <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+                  CC BY 4.0
+                </a>
+              </td>
+            </tr>
+            <tr>
+              <td><Badge variant="outline" mono>HG-TEXT</Badge></td>
+              <td>
+                History Globe Place Articles (746) &amp; Answered Questions (200) — Vadym Arnaut (stored separately,
+                displayed 100% verbatim &amp; unchanged; EU TDM reserved)
+              </td>
+              <td>Historical Articles</td>
+              <td>
+                <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank" rel="noopener noreferrer">
+                  CC BY-NC-ND 4.0 (Unchanged · Non-Commercial)
+                </a>
+              </td>
+            </tr>
+            <tr>
+              <td><Badge variant="outline" mono>GLAUX</Badge></td>
+              <td>GLAUx Distributional Greek L1 Field DAG (3.71M tokens)</td>
+              <td>Distributional Semantics</td>
+              <td>CC BY-NC-SA 4.0</td>
+            </tr>
+            <tr>
+              <td><Badge variant="outline" mono>IIIF</Badge></td>
+              <td>IIIF Manuscript Folio Index (Vaticanus, Sinaiticus, Bezae, DSS, NTVMR)</td>
+              <td>Manuscript Links</td>
+              <td>Open / Library Terms</td>
+            </tr>
           </tbody>
         </table>
       </ModalDialog>
@@ -1107,22 +1178,32 @@ export function ToolModals(props: ToolModalsProps) {
       <ModalDialog
         open={props.modal === 'atlas'}
         title="Biblical Atlas & Historical Geography"
-        subtitle="Offline vector map auto-linked to STEPBible TIPNR places in your active passage."
+        subtitle="Offline vector atlas (1,271 places, borders 3500 BC–AD 1300, 62 journeys, ancient writers & verbatim articles) with History Globe CC BY 4.0 / CC BY-NC-ND 4.0 attributions."
         wide
         onClose={props.onClose}
       >
-        <BiblicalAtlas
-          verseEntities={props.verseHub?.entities ?? []}
-          reference={(() => {
-            const p = unpackVerseId(props.activeVerseId);
-            const b = props.books.find((x) => x.id === p.book)?.name ?? 'Book';
-            return `${b} ${p.chapter}:${p.verse}`;
-          })()}
-          onSearchPlace={(name) => {
-            props.onRunCommand(`.${name}`, 'BSB');
-            props.onClose();
-          }}
-        />
+        <Show when={props.modal === 'atlas'}>
+          <BiblicalAtlas
+            activeVerseId={props.activeVerseId}
+            books={props.books}
+            verseEntities={props.verseHub?.entities ?? []}
+            reference={(() => {
+              const p = unpackVerseId(props.activeVerseId);
+              const b = props.books.find((x) => x.id === p.book)?.name ?? 'Book';
+              return `${b} ${p.chapter}:${p.verse}`;
+            })()}
+            initialPlaceQuery={props.atlasPlaceQuery}
+            initialTab={props.atlasInitialTab}
+            onJumpVerse={(vid) => {
+              props.onJumpVerse(vid);
+            }}
+            onRunCommand={(cmd, ver) => props.onRunCommand(cmd, ver)}
+            onSearchPlace={(name) => {
+              props.onRunCommand(`.${name}`, 'BSB');
+              props.onClose();
+            }}
+          />
+        </Show>
       </ModalDialog>
 
       {/* 12. SHARE & REVIEW SCRIPTUREWORKS */}

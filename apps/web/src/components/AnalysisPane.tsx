@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  MapPin,
   Network,
   ScrollText,
   Sparkles,
@@ -63,6 +64,7 @@ interface AnalysisPaneProps {
   onOpenPhrasing?: () => void;
   onOpenThematics?: () => void;
   onOpenLibrary?: () => void;
+  onOpenAtlas?: (placeName?: string) => void;
 }
 
 const PRIMARY_TABS: { id: AnalysisTab; label: string }[] = [
@@ -570,17 +572,40 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                 {/* Entities in active verse (STEPBible TIPNR) */}
                 <Show when={(props.verseHub?.entities.length ?? 0) > 0}>
                   <div class="entity-strip">
-                    <span class="pill-label">People &amp; Places — {curRefLabel()}</span>
+                    <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', gap: '8px' }}>
+                      <span class="pill-label">People &amp; Places — {curRefLabel()}</span>
+                      <Show when={props.onOpenAtlas}>
+                        <button
+                          type="button"
+                          class="btn btn-xs"
+                          onClick={() => props.onOpenAtlas?.()}
+                          title="Open Biblical Atlas & Historical Geography"
+                        >
+                          <MapPin size={11} /> Open in Atlas
+                        </button>
+                      </Show>
+                    </div>
                     <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '4px', 'margin-top': '5px' }}>
                       <For each={props.verseHub!.entities}>
                         {(ent) => (
                           <span
                             class="entity-chip"
-                            title={`${ent.kind}: ${ent.description} (${ent.verses.length} refs)`}
+                            title={
+                              ent.kind === 'Place' && props.onOpenAtlas
+                                ? `Open ${ent.name} in Biblical Atlas — ${ent.description} (${ent.verses.length} refs)`
+                                : `${ent.kind}: ${ent.description} (${ent.verses.length} refs)`
+                            }
                             onClick={() => {
-                              if (ent.strong) props.onRunCommand(`.${ent.strong}`);
+                              if (ent.kind === 'Place' && props.onOpenAtlas) {
+                                props.onOpenAtlas(ent.name);
+                              } else if (ent.strong) {
+                                props.onRunCommand(`.${ent.strong}`);
+                              }
                             }}
                           >
+                            <Show when={ent.kind === 'Place'}>
+                              <MapPin size={10} style={{ 'vertical-align': '-1px', 'margin-right': '3px', color: 'var(--semantic-amber)' }} />
+                            </Show>
                             {ent.name} <span style={{ color: 'var(--muted-foreground)' }}>· {ent.kind}</span>
                           </span>
                         )}
@@ -1131,6 +1156,17 @@ export function AnalysisPane(props: AnalysisPaneProps) {
                     icon={<Sparkles size={20} />}
                     title={sflLoading() ? 'Computing corpus profile…' : 'Hover any Greek or Hebrew word'}
                     description="Generates an empirical, synchronic SFL & monosemic lexical profile (PMI collocations, Porter verbal aspect / Hebrew binyan systems, register density, contextual gloss modulation, and frequency-ordered lexical fields)."
+                    action={
+                      props.onOpenThematics ? (
+                        <button
+                          type="button"
+                          class="btn btn-primary"
+                          onClick={() => props.onOpenThematics?.()}
+                        >
+                          <Network size={13} /> Open Thematic Formations Graph
+                        </button>
+                      ) : undefined
+                    }
                   />
                 }
               >

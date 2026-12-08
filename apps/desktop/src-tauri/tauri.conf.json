@@ -13,7 +13,7 @@
     "macOSPrivateApi": false,
     "windows": [],
     "security": {
-      "csp": "default-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline' swapp: http://swapp.localhost; style-src 'self' 'unsafe-inline' swapp: http://swapp.localhost https://fonts.googleapis.com; font-src 'self' data: swapp: http://swapp.localhost https://fonts.gstatic.com; img-src 'self' data: swapp: http://swapp.localhost https:; connect-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost https:"
+      "csp": "default-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline' swapp: http://swapp.localhost; style-src 'self' 'unsafe-inline' swapp: http://swapp.localhost https://fonts.googleapis.com; font-src 'self' data: swapp: http://swapp.localhost https://fonts.gstatic.com; img-src 'self' data: swapp: http://swapp.localhost https:; connect-src 'self' swapp: http://swapp.localhost ipc: http://ipc.localhost https:; frame-src https://historyglobe.app;"
     }
   },
   "bundle": {

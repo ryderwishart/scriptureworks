@@ -727,6 +727,200 @@ export interface ThematicFormationGraph {
   top_formations: ThematicPatternSummary[];
 }
 
+export interface HgDataLicenseMeta {
+  license: string;
+  license_url: string;
+  attribution: string;
+  source_url: string;
+  credits: string[];
+}
+
+export interface HgArticlesLicenseMeta {
+  license: string;
+  license_url: string;
+  credit: string;
+  terms: string;
+  source_url: string;
+}
+
+export interface HgCandidateSite {
+  name: string;
+  lon: number;
+  lat: number;
+  share: number;
+}
+
+export interface HgPlace {
+  id: string;
+  name: string;
+  kind: string;
+  lon: number;
+  lat: number;
+  certainty: string;
+  confidence: number;
+  verses: number;
+  wikidata?: string;
+  pleiades?: string;
+  tipnr?: string;
+  slug?: string;
+  where?: string;
+  fromYear?: number;
+  toYear?: number;
+  lifeNote?: string;
+  lifeSources?: string[];
+  sites?: HgCandidateSite[];
+}
+
+export interface HgTourStop {
+  place?: string;
+  site?: {
+    id: string;
+    name: string;
+    lon: number;
+    lat: number;
+  };
+  ref?: string;
+  verseId?: number;
+  note?: string;
+  sea?: boolean;
+  days?: number;
+  via?: [number, number][];
+}
+
+export interface HgTour {
+  id: string;
+  year: number;
+  approx: boolean;
+  title: string;
+  stops: HgTourStop[];
+}
+
+export interface HgEvent {
+  id: string;
+  year: number;
+  approx: boolean;
+  title: string;
+  ref?: string;
+  verseId?: number;
+  place?: string;
+  site?: {
+    name: string;
+    lon: number;
+    lat: number;
+  };
+  sources?: string[];
+}
+
+export interface HgBattle {
+  id: string;
+  year: number;
+  approx: boolean;
+  title: string;
+  place?: string;
+  site?: {
+    name: string;
+    lon: number;
+    lat: number;
+  };
+  ref?: string;
+  verseId?: number;
+  sides?: string;
+  outcome?: string;
+  sources?: string[];
+}
+
+export interface HgAncientNote {
+  author: string;
+  work: string;
+  passage?: string;
+  url?: string;
+  note: string;
+}
+
+export interface HgPolity {
+  name: string;
+  y0: number;
+  y1: number;
+  c: number;
+  rings: [number, number][][];
+}
+
+export interface HgRiver {
+  rank: number;
+  lines: [number, number][][];
+}
+
+export interface HgRoad {
+  name?: string;
+  cert?: string;
+  lines: [number, number][][];
+}
+
+export interface HistoryGlobeDataPack {
+  schema_version: number;
+  built_at: string;
+  license_meta: HgDataLicenseMeta;
+  places: HgPlace[];
+  versePlaces: Record<string, string[]>;
+  chapterYears: Record<string, [number, number, number][]>;
+  tours: HgTour[];
+  events: HgEvent[];
+  battles: HgBattle[];
+  ancient: Record<string, HgAncientNote[]>;
+  layers: {
+    land: [number, number][][];
+    polities: HgPolity[];
+    rivers: HgRiver[];
+    roads: HgRoad[];
+  };
+}
+
+export interface HgArticleReview {
+  id: string;
+  name: string;
+  institution?: string;
+  date?: string;
+  status?: string;
+}
+
+export interface HgArticle {
+  id: string;
+  place: string;
+  title: string;
+  body: string[];
+  sources: string[];
+  status: string;
+  reviews: HgArticleReview[];
+  scripture: string[];
+  url: string;
+  license: string;
+  license_url: string;
+}
+
+export interface HgQuestion {
+  id: string;
+  question: string;
+  answer: string[];
+  scripture: string[];
+  sources: string[];
+  map: {
+    place?: string;
+    ref?: string;
+    year?: number;
+  };
+  url: string;
+  license: string;
+  license_url: string;
+}
+
+export interface HistoryGlobeArticlesPack {
+  schema_version: number;
+  built_at: string;
+  license_meta: HgArticlesLicenseMeta;
+  articles: Record<string, HgArticle>;
+  questions: HgQuestion[];
+}
+
 export type ActiveModal =
   | null
   | 'gse'

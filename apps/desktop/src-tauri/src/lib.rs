@@ -914,6 +914,38 @@ async fn engine_get_glaux_dist(app: AppHandle) -> Result<serde_json::Value, Stri
 }
 
 #[tauri::command]
+async fn engine_get_history_globe_data(app: AppHandle) -> Result<serde_json::Value, String> {
+    let packs_dir = resolve_packs_dir(&app)?;
+    let ota_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = resolve_pack_file(&packs_dir, ota_dir.as_deref(), "history-globe-data.json");
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading history-globe-data.json: {e}"))?;
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid history-globe-data.json: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_get_history_globe_articles(app: AppHandle) -> Result<serde_json::Value, String> {
+    let packs_dir = resolve_packs_dir(&app)?;
+    let ota_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = resolve_pack_file(&packs_dir, ota_dir.as_deref(), "history-globe-articles.json");
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading history-globe-articles.json: {e}"))?;
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid history-globe-articles.json: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn engine_search_lexicons(
     state: State<'_, AppState>,
     query: String,
@@ -1382,6 +1414,8 @@ pub fn run() {
             engine_get_collation,
             engine_get_iiif_index,
             engine_get_glaux_dist,
+            engine_get_history_globe_data,
+            engine_get_history_globe_articles,
             engine_search_lexicons,
             engine_lookup_semantic_domain,
             engine_search_entities,

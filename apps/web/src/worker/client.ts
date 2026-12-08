@@ -11,6 +11,8 @@ import type {
   GlauxDistPack,
   GsePreset,
   GseQuery,
+  HistoryGlobeArticlesPack,
+  HistoryGlobeDataPack,
   IiifManuscriptIndex,
   LexiconSearchHit,
   NlPlan,
@@ -438,6 +440,42 @@ class EngineClient {
             .catch(() => null);
     }
     return this.glauxDistCache;
+  }
+
+  private hgDataCache: Promise<HistoryGlobeDataPack | null> | null = null;
+  getHistoryGlobeData(): Promise<HistoryGlobeDataPack | null> {
+    if (!this.hgDataCache) {
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+      this.hgDataCache = isTauriDesktop()
+        ? this.tauriInvoke<HistoryGlobeDataPack>('engine_get_history_globe_data').catch(() => null)
+        : fetch('/packs/history-globe-data.json')
+            .then((r) =>
+              r.ok
+                ? r.json()
+                : fetch(`${base}packs/history-globe-data.json`).then((r2) => (r2.ok ? r2.json() : null))
+            )
+            .catch(() => null);
+    }
+    return this.hgDataCache;
+  }
+
+  private hgArticlesCache: Promise<HistoryGlobeArticlesPack | null> | null = null;
+  getHistoryGlobeArticles(): Promise<HistoryGlobeArticlesPack | null> {
+    if (!this.hgArticlesCache) {
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+      this.hgArticlesCache = isTauriDesktop()
+        ? this.tauriInvoke<HistoryGlobeArticlesPack>('engine_get_history_globe_articles').catch(() => null)
+        : fetch('/packs/history-globe-articles.json')
+            .then((r) =>
+              r.ok
+                ? r.json()
+                : fetch(`${base}packs/history-globe-articles.json`).then((r2) =>
+                    r2.ok ? r2.json() : null
+                  )
+            )
+            .catch(() => null);
+    }
+    return this.hgArticlesCache;
   }
 
   searchLexicons(query: string, limit = 30): Promise<LexiconSearchHit[]> {

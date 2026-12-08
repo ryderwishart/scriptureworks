@@ -1,4 +1,4 @@
-import { For, Show, batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, batch, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import {
   BookCopy,
   Bookmark,
@@ -37,6 +37,8 @@ import { AnalysisPane } from './components/AnalysisPane';
 import { BiblicalAtlas } from './components/BiblicalAtlas';
 import { BookChapterPicker } from './components/BookChapterPicker';
 import { ManuscriptViewer } from './components/ManuscriptViewer';
+import { PassageMapWidget } from './components/PassageMapWidget';
+import { buildHgIndexes, matchVerseTokensToPlaces } from './lib/historyGlobe';
 import {
   CREATOR_URL,
   ReviewNudgeBanner,
@@ -91,6 +93,8 @@ import {
   type CollationWitnessView,
   type DisplayOptions,
   type GsePreset,
+  type HistoryGlobeArticlesPack,
+  type HistoryGlobeDataPack,
   type NlPlan,
   type PackManifest,
   type PerfMetric,
@@ -192,6 +196,26 @@ export function App() {
   const [fatherAuthorOverride, setFatherAuthorOverride] = createSignal<string | null>(null);
   const [morphColors, setMorphColors] = createSignal(false);
   const [activeModal, setActiveModal] = createSignal<ActiveModal>(null);
+  const [atlasPlaceQuery, setAtlasPlaceQuery] = createSignal<string | null>(null);
+  const [atlasInitialTab, setAtlasInitialTab] = createSignal<'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null>(null);
+  const [hgData, setHgData] = createSignal<HistoryGlobeDataPack | null>(null);
+  const [hgArticles, setHgArticles] = createSignal<HistoryGlobeArticlesPack | null>(null);
+  const hgIndexes = createMemo(() => {
+    const d = hgData();
+    return d ? buildHgIndexes(d) : null;
+  });
+  const [hoveredPlaceId, setHoveredPlaceId] = createSignal<string | null>(null);
+  const [focusedPlaceId, setFocusedPlaceId] = createSignal<string | null>(null);
+
+  let prevChapterKey = '';
+  createEffect(() => {
+    const u = unpackVerseId(activeVerseId());
+    const key = `${u.book}:${u.chapter}`;
+    if (prevChapterKey && prevChapterKey !== key) {
+      setFocusedPlaceId(null);
+    }
+    prevChapterKey = key;
+  });
 
   const [displayOpts, setDisplayOpts] = createSignal<DisplayOptions>({
     show_hebrew_vowels: true,
@@ -501,6 +525,16 @@ export function App() {
 
       setStatusMsg(`Core ready in ${initData.bootMs}ms · Hover any word to inspect`);
 
+      // Non-blocking load of History Globe offline geography & verbatim articles for passage map & text linking
+      if (!popoutKind) {
+        void engineClient.getHistoryGlobeData().then((d) => {
+          if (d) setHgData(d);
+        });
+        void engineClient.getHistoryGlobeArticles().then((a) => {
+          if (a) setHgArticles(a);
+        });
+      }
+
       // Confirm healthy OTA UI boot to cancel rollback watchdog
       if (!popoutKind && isTauriDesktop()) {
         void confirmOtaBoot().then((st) => {
@@ -649,6 +683,12 @@ export function App() {
         });
       }
       setActiveVerseId(vid);
+    });
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`.verse-block[data-verse-id="${vid}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
     });
   }
 
@@ -996,8 +1036,14 @@ export function App() {
             </Show>
             <Show when={popoutKind === 'atlas'}>
               <BiblicalAtlas
+                activeVerseId={activeVerseId()}
+                books={books()}
                 verseEntities={verseHub()?.entities ?? []}
                 reference={curRefDisplay()}
+                initialPlaceQuery={atlasPlaceQuery()}
+                onJumpVerse={(vid) => {
+                  jumpToVerseSmart(vid);
+                }}
                 onSearchPlace={() => {}}
               />
             </Show>
@@ -1171,6 +1217,17 @@ export function App() {
                   : 'Write your own translation here'}
               </div>
             </div>
+
+            {/* THEMATIC FORMATIONS GRAPH QUICK LAUNCH */}
+            <button
+              type="button"
+              class={`btn ${activeModal() === 'thematics' ? 'active' : ''}`}
+              onClick={() => setActiveModal('thematics')}
+              title="Thematic Formations Graph — SFL Participant–Process–Quality semantic networks"
+            >
+              <Network size={13} />
+              <span>Thematics</span>
+            </button>
 
             {/* VERSIONS & TEXT DISPLAY POPOVER */}
             <div class="popover-anchor">
@@ -1367,9 +1424,9 @@ export function App() {
                     <span class="dropdown-item-head"><Network size={13} /> Thematic Formations Graph</span>
                     <span class="dropdown-item-desc">Bible-wide SFL networks, glosses &amp; distributional DAG</span>
                   </button>
-                  <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('atlas'); }}>
+                  <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setAtlasPlaceQuery(null); setAtlasInitialTab('place'); setActiveModal('atlas'); }}>
                     <span class="dropdown-item-head"><MapPin size={13} /> Biblical Atlas</span>
-                    <span class="dropdown-item-desc">Offline map linked to passage places</span>
+                    <span class="dropdown-item-desc">1,271 places, borders (3500 BC–AD 1300), journeys &amp; articles</span>
                   </button>
                   <button type="button" class="dropdown-item" onClick={() => { setOpenMenu(null); setActiveModal('library'); }}>
                     <span class="dropdown-item-head"><Globe size={13} /> Free Bible Library (1,518+)</span>
@@ -1783,6 +1840,18 @@ export function App() {
                   <For each={parallelVerses()}>
                     {(vv) => {
                       const hitSet = () => matchedTokensForVerse(vv.verse_id);
+                      const placeTokenMap = createMemo(() => {
+                        const d = hgData();
+                        const idx = hgIndexes();
+                        if (!d || !idx) return new Map<number, string>();
+                        return matchVerseTokensToPlaces(
+                          vv.verse_id,
+                          vv.tokens,
+                          d,
+                          idx.placeById,
+                          vv.verse_id === activeVerseId() ? verseHub()?.entities : undefined
+                        );
+                      });
                       const langCls = vv.language === 'heb' ? 'text-heb' : vv.language === 'grc' ? 'text-grc' : 'text-eng';
                       return (
                         <div class="parallel-card">
@@ -1798,19 +1867,43 @@ export function App() {
                               when={!vv.has_morphology ? vv.diff_spans : null}
                               fallback={
                                 <For each={vv.tokens}>
-                                  {(tok) => (
-                                    <>
-                                      <span
-                                        class={`tok ${tok.morph_color} ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''} ${hitSet().has(tok.token_id) ? 'search-hit' : ''}`}
-                                        onPointerEnter={() => scheduleHoverInspect(vv.pack_code, tok.token_id)}
-                                        onClick={() => scheduleHoverInspect(vv.pack_code, tok.token_id)}
-                                        onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
-                                      >
-                                        {tok.surface}
-                                      </span>
-                                      {tok.after}
-                                    </>
-                                  )}
+                                  {(tok) => {
+                                    const placeId = () => placeTokenMap().get(tok.token_id) ?? null;
+                                    const placeObj = () => {
+                                      const pid = placeId();
+                                      return pid ? hgIndexes()?.placeById.get(pid) ?? null : null;
+                                    };
+                                    const isLinked = () => {
+                                      const pid = placeId();
+                                      return Boolean(pid && (hoveredPlaceId() === pid || focusedPlaceId() === pid));
+                                    };
+                                    return (
+                                      <>
+                                        <span
+                                          class={`tok ${tok.morph_color} ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''} ${hitSet().has(tok.token_id) ? 'search-hit' : ''} ${placeId() ? 'tok-place' : ''} ${isLinked() ? 'tok-place-linked' : ''}`}
+                                          title={placeObj() ? `Place: ${placeObj()!.name} — click to focus on map` : undefined}
+                                          onPointerEnter={() => {
+                                            scheduleHoverInspect(vv.pack_code, tok.token_id);
+                                            const pid = placeId();
+                                            if (pid) setHoveredPlaceId(pid);
+                                          }}
+                                          onPointerLeave={() => {
+                                            const pid = placeId();
+                                            if (pid && hoveredPlaceId() === pid) setHoveredPlaceId(null);
+                                          }}
+                                          onClick={() => {
+                                            scheduleHoverInspect(vv.pack_code, tok.token_id);
+                                            const pid = placeId();
+                                            if (pid) setFocusedPlaceId(pid);
+                                          }}
+                                          onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
+                                        >
+                                          {tok.surface}
+                                        </span>
+                                        {tok.after}
+                                      </>
+                                    );
+                                  }}
                                 </For>
                               }
                             >
@@ -1863,11 +1956,24 @@ export function App() {
                     <For each={ch().verses}>
                       {(vv, idx) => {
                         const hitSet = () => matchedTokensForVerse(vv.verse_id);
+                        const placeTokenMap = createMemo(() => {
+                          const d = hgData();
+                          const idxMap = hgIndexes();
+                          if (!d || !idxMap) return new Map<number, string>();
+                          return matchVerseTokensToPlaces(
+                            vv.verse_id,
+                            vv.tokens,
+                            d,
+                            idxMap.placeById,
+                            vv.verse_id === activeVerseId() ? verseHub()?.entities : undefined
+                          );
+                        });
                         const langCls = vv.language === 'heb' ? 'text-heb' : vv.language === 'grc' ? 'text-grc' : 'text-eng';
                         const vnum = unpackVerseId(vv.verse_id).verse;
                         const hlColor = () => highlights()[String(vv.verse_id)] ?? '';
                         return (
                           <div
+                            data-verse-id={vv.verse_id}
                             class={`verse-block ${idx() > 14 ? 'deferred' : ''} ${vv.is_rtl ? 'rtl' : ''} ${activeVerseId() === vv.verse_id ? 'active-verse' : ''} ${hlColor() ? `hl-${hlColor()}` : ''}`}
                             onClick={() => setActiveVerseId(vv.verse_id)}
                           >
@@ -1882,30 +1988,77 @@ export function App() {
                               fallback={
                                 <span class={langCls}>
                                   <For each={vv.tokens}>
-                                    {(tok) => (
-                                      <>
-                                        <span
-                                          class={`tok ${tok.morph_color} ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''} ${linkedOrigTokenIds().has(tok.token_id) ? 'trans-linked-hl' : ''} ${hitSet().has(tok.token_id) ? 'search-hit' : ''}`}
-                                          onPointerEnter={() => scheduleHoverInspect(vv.pack_code, tok.token_id)}
-                                          onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
-                                        >
-                                          {tok.surface}
-                                        </span>
-                                        {tok.after}
-                                      </>
-                                    )}
+                                    {(tok) => {
+                                      const placeId = () => placeTokenMap().get(tok.token_id) ?? null;
+                                      const placeObj = () => {
+                                        const pid = placeId();
+                                        return pid ? hgIndexes()?.placeById.get(pid) ?? null : null;
+                                      };
+                                      const isLinked = () => {
+                                        const pid = placeId();
+                                        return Boolean(pid && (hoveredPlaceId() === pid || focusedPlaceId() === pid));
+                                      };
+                                      return (
+                                        <>
+                                          <span
+                                            class={`tok ${tok.morph_color} ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''} ${linkedOrigTokenIds().has(tok.token_id) ? 'trans-linked-hl' : ''} ${hitSet().has(tok.token_id) ? 'search-hit' : ''} ${placeId() ? 'tok-place' : ''} ${isLinked() ? 'tok-place-linked' : ''}`}
+                                            title={placeObj() ? `Place: ${placeObj()!.name} — click to focus on map` : undefined}
+                                            onPointerEnter={() => {
+                                              scheduleHoverInspect(vv.pack_code, tok.token_id);
+                                              const pid = placeId();
+                                              if (pid) setHoveredPlaceId(pid);
+                                            }}
+                                            onPointerLeave={() => {
+                                              const pid = placeId();
+                                              if (pid && hoveredPlaceId() === pid) setHoveredPlaceId(null);
+                                            }}
+                                            onClick={() => {
+                                              const pid = placeId();
+                                              if (pid) setFocusedPlaceId(pid);
+                                            }}
+                                            onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
+                                          >
+                                            {tok.surface}
+                                          </span>
+                                          {tok.after}
+                                        </>
+                                      );
+                                    }}
                                   </For>
                                 </span>
                               }
                             >
                               <div class={`interlinear-row ${vv.is_rtl ? 'rtl' : ''}`}>
                                 <For each={vv.tokens}>
-                                  {(tok) => (
-                                    <div
-                                      class={`interlinear-card ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''}`}
-                                      onPointerEnter={() => scheduleHoverInspect(vv.pack_code, tok.token_id)}
-                                      onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
-                                    >
+                                  {(tok) => {
+                                    const placeId = () => placeTokenMap().get(tok.token_id) ?? null;
+                                    const placeObj = () => {
+                                      const pid = placeId();
+                                      return pid ? hgIndexes()?.placeById.get(pid) ?? null : null;
+                                    };
+                                    const isLinked = () => {
+                                      const pid = placeId();
+                                      return Boolean(pid && (hoveredPlaceId() === pid || focusedPlaceId() === pid));
+                                    };
+                                    return (
+                                      <div
+                                        class={`interlinear-card ${hoveredKey() === `${vv.pack_code}:${tok.token_id}` ? 'hovered' : ''} ${placeId() ? 'tok-place' : ''} ${isLinked() ? 'tok-place-linked' : ''}`}
+                                        title={placeObj() ? `Place: ${placeObj()!.name} — click to focus on map` : undefined}
+                                        onPointerEnter={() => {
+                                          scheduleHoverInspect(vv.pack_code, tok.token_id);
+                                          const pid = placeId();
+                                          if (pid) setHoveredPlaceId(pid);
+                                        }}
+                                        onPointerLeave={() => {
+                                          const pid = placeId();
+                                          if (pid && hoveredPlaceId() === pid) setHoveredPlaceId(null);
+                                        }}
+                                        onClick={() => {
+                                          const pid = placeId();
+                                          if (pid) setFocusedPlaceId(pid);
+                                        }}
+                                        onContextMenu={(e) => openContextMenu(e, vv.pack_code, tok, vv.plain_text)}
+                                      >
                                       <span class={`il-surface ${langCls} ${tok.morph_color}`} style={{ 'font-size': vv.is_rtl ? '1.25rem' : '1rem', 'line-height': 1.3 }}>
                                         {tok.surface}
                                       </span>
@@ -1915,11 +2068,12 @@ export function App() {
                                       <Show when={tok.morph_code}>
                                         <span class="il-morph">{tok.morph_code}</span>
                                       </Show>
-                                      <Show when={tok.gloss}>
-                                        <span class="il-gloss">{tok.gloss}</span>
-                                      </Show>
-                                    </div>
-                                  )}
+                                        <Show when={tok.gloss}>
+                                          <span class="il-gloss">{tok.gloss}</span>
+                                        </Show>
+                                      </div>
+                                    );
+                                  }}
                                 </For>
                               </div>
                             </Show>
@@ -1961,6 +2115,11 @@ export function App() {
             onOpenPhrasing={() => setActiveModal('phrasing')}
             onOpenThematics={() => setActiveModal('thematics')}
             onOpenLibrary={() => setActiveModal('library')}
+            onOpenAtlas={(placeName) => {
+              setAtlasPlaceQuery(placeName ?? null);
+              setAtlasInitialTab('place');
+              setActiveModal('atlas');
+            }}
           />
 
           {/* COL 4: SPLIT ANALYSIS WINDOW */}
@@ -1991,9 +2150,41 @@ export function App() {
               onOpenPhrasing={() => setActiveModal('phrasing')}
               onOpenThematics={() => setActiveModal('thematics')}
               onOpenLibrary={() => setActiveModal('library')}
+              onOpenAtlas={(placeName) => {
+                setAtlasPlaceQuery(placeName ?? null);
+                setAtlasInitialTab('place');
+                setActiveModal('atlas');
+              }}
             />
           </Show>
         </main>
+
+        {/* CONTEXTUAL BOTTOM-RIGHT PASSAGE MAP WIDGET */}
+        <Show when={hgData() && hgIndexes() && !activeModal()}>
+          <PassageMapWidget
+            data={hgData()!}
+            indexes={hgIndexes()!}
+            articlesPack={hgArticles()}
+            activeVerseId={activeVerseId()}
+            books={books()}
+            verseEntities={verseHub()?.entities ?? []}
+            reference={curRefDisplay()}
+            hoveredPlaceId={hoveredPlaceId()}
+            focusedPlaceId={focusedPlaceId()}
+            onHoverPlace={setHoveredPlaceId}
+            onFocusPlace={setFocusedPlaceId}
+            onJumpVerse={jumpToVerseSmart}
+            onSearchCommand={(cmd, ver) => {
+              setCmdInput(cmd);
+              void runCommand(cmd, ver);
+            }}
+            onOpenAtlas={(placeName, tab) => {
+              setAtlasPlaceQuery(placeName);
+              setAtlasInitialTab(tab ?? 'place');
+              setActiveModal('atlas');
+            }}
+          />
+        </Show>
 
         {/* STATUS BAR */}
         <footer class="statusbar">
@@ -2239,6 +2430,16 @@ export function App() {
                   class="ctx-btn"
                   onClick={() => {
                     ctxPopoverRef?.hidePopover();
+                    setActiveModal('thematics');
+                  }}
+                >
+                  Open Thematic Formations Graph
+                </button>
+                <button
+                  type="button"
+                  class="ctx-btn"
+                  onClick={() => {
+                    ctxPopoverRef?.hidePopover();
                     setActiveModal('report');
                   }}
                 >
@@ -2263,7 +2464,13 @@ export function App() {
         {/* ALL POWER-TOOL MODALS */}
         <ToolModals
           modal={activeModal()}
-          onClose={() => setActiveModal(null)}
+          onClose={() => {
+            setActiveModal(null);
+            setAtlasPlaceQuery(null);
+            setAtlasInitialTab(null);
+          }}
+          atlasPlaceQuery={atlasPlaceQuery()}
+          atlasInitialTab={atlasInitialTab()}
           books={books()}
           textPacks={textPacks()}
           allManifests={allManifests()}

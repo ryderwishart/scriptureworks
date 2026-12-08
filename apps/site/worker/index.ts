@@ -72,6 +72,9 @@ function applyHeaders(response: Response, pathname: string): Response {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   } else if (pathname.startsWith('/packs/') && pathname.endsWith('.json')) {
     headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    if (pathname === '/packs/history-globe-articles.json') {
+      headers.set('tdm-reservation', '1');
+    }
   }
 
   if (pathname.startsWith('/app/')) {
