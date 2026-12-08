@@ -1,3 +1,4 @@
+import { createEngineWorker } from './webWorkerFactory';
 import type {
   AutocompleteResponse,
   BookMeta,
@@ -122,33 +123,36 @@ class EngineClient {
 
   constructor() {
     if (!isTauriDesktop()) {
-      this.worker = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (ev: MessageEvent) => {
-        const msg = ev.data;
-        if (msg.type === 'progress') {
-          this.onProgressCb?.(msg.payload as LoadProgress);
-          return;
-        }
-        if (msg.type === 'pack_ready') {
-          this.onPackReadyCb?.(msg.payload as PackReadyEvent);
-          return;
-        }
-        if (msg.type === 'all_packs_ready') {
-          this.onAllReadyCb?.();
-          return;
-        }
-        if (msg.perf && this.onPerfCb) {
-          this.onPerfCb({ op: msg.perf.op, ms: msg.perf.ms, at: Date.now() });
-        }
-        const p = this.pending.get(msg.id);
-        if (!p) return;
-        this.pending.delete(msg.id);
-        if (msg.ok) {
-          p.resolve(msg.result);
-        } else {
-          p.reject(new Error(msg.error ?? 'Worker error'));
-        }
-      };
+      const worker = createEngineWorker();
+      if (worker) {
+        this.worker = worker;
+        this.worker.onmessage = (ev: MessageEvent) => {
+          const msg = ev.data;
+          if (msg.type === 'progress') {
+            this.onProgressCb?.(msg.payload as LoadProgress);
+            return;
+          }
+          if (msg.type === 'pack_ready') {
+            this.onPackReadyCb?.(msg.payload as PackReadyEvent);
+            return;
+          }
+          if (msg.type === 'all_packs_ready') {
+            this.onAllReadyCb?.();
+            return;
+          }
+          if (msg.perf && this.onPerfCb) {
+            this.onPerfCb({ op: msg.perf.op, ms: msg.perf.ms, at: Date.now() });
+          }
+          const p = this.pending.get(msg.id);
+          if (!p) return;
+          this.pending.delete(msg.id);
+          if (msg.ok) {
+            p.resolve(msg.result);
+          } else {
+            p.reject(new Error(msg.error ?? 'Worker error'));
+          }
+        };
+      }
     }
   }
 

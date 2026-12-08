@@ -1,7 +1,21 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
 import fs from 'node:fs';
 import path from 'node:path';
+
+function desktopWorkerStubPlugin(): Plugin {
+  const stubPath = path.resolve(__dirname, 'src/worker/webWorkerFactory.desktop.ts');
+  return {
+    name: 'sw-desktop-worker-stub',
+    enforce: 'pre',
+    resolveId(source) {
+      if (source === './webWorkerFactory' || source.endsWith('/webWorkerFactory') || source.endsWith('/webWorkerFactory.ts')) {
+        return stubPath;
+      }
+      return null;
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const isDesktopBuild =
@@ -24,7 +38,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __SW_APP_VERSION__: JSON.stringify(appVersion),
     },
-    plugins: [solid()],
+    plugins: [isDesktopBuild ? desktopWorkerStubPlugin() : null, solid()].filter(Boolean),
     clearScreen: false,
     publicDir: isDesktopBuild ? false : 'public',
     build: {
