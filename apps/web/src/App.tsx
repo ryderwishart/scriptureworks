@@ -198,6 +198,7 @@ export function App() {
   const [activeModal, setActiveModal] = createSignal<ActiveModal>(null);
   const [atlasPlaceQuery, setAtlasPlaceQuery] = createSignal<string | null>(null);
   const [atlasInitialTab, setAtlasInitialTab] = createSignal<'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null>(null);
+  const [atlasInitialMode, setAtlasInitialMode] = createSignal<'3d' | 'offline' | 'online' | null>(null);
   const [thematicsInitialView, setThematicsInitialView] = createSignal<'formations' | 'neighborhood' | null>(null);
   const [thematicsSeedLemma, setThematicsSeedLemma] = createSignal<string | null>(null);
   const [hgData, setHgData] = createSignal<HistoryGlobeDataPack | null>(null);
@@ -2188,9 +2189,10 @@ export function App() {
               setCmdInput(cmd);
               void runCommand(cmd, ver);
             }}
-            onOpenAtlas={(placeName, tab) => {
+            onOpenAtlas={(placeName, tab, initialMode) => {
               setAtlasPlaceQuery(placeName);
               setAtlasInitialTab(tab ?? 'place');
+              setAtlasInitialMode(initialMode ?? null);
               setActiveModal('atlas');
             }}
           />
@@ -2478,11 +2480,13 @@ export function App() {
             setActiveModal(null);
             setAtlasPlaceQuery(null);
             setAtlasInitialTab(null);
+            setAtlasInitialMode(null);
             setThematicsInitialView(null);
             setThematicsSeedLemma(null);
           }}
           atlasPlaceQuery={atlasPlaceQuery()}
           atlasInitialTab={atlasInitialTab()}
+          atlasInitialMode={atlasInitialMode()}
           thematicsInitialView={thematicsInitialView()}
           thematicsSeedLemma={thematicsSeedLemma()}
           books={books()}

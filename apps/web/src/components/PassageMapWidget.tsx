@@ -5,12 +5,19 @@ import {
   MapPin,
   Maximize2,
   Minus,
+  Mountain,
   Navigation,
   ScrollText,
   X,
 } from 'lucide-solid';
 import { Badge } from './ui';
 import { engineClient } from '../worker/client';
+import {
+  ensureDemForBounds,
+  formatElevation,
+  renderHillshade2D,
+  sampleElevationMeters,
+} from '../lib/terrainDem';
 import {
   POLITY_COLORS,
   formatAstroYear,
@@ -41,7 +48,11 @@ interface PassageMapWidgetProps {
   onFocusPlace: (placeId: string | null) => void;
   onJumpVerse: (verseId: number) => void;
   onSearchCommand: (cmd: string, targetVersion?: string) => void;
-  onOpenAtlas: (placeName: string | null, initialTab?: 'place' | 'article' | 'ancient') => void;
+  onOpenAtlas: (
+    placeName: string | null,
+    initialTab?: 'place' | 'article' | 'ancient',
+    initialMode?: '3d' | 'offline' | 'online'
+  ) => void;
 }
 
 const MINI_W = 320;
@@ -57,6 +68,9 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
   })());
 
   const [entityLookupCache, setEntityLookupCache] = createSignal<Record<string, EntityEntry | null>>({});
+  const [showRelief, setShowRelief] = createSignal(true);
+  const [demRevision, setDemRevision] = createSignal(0);
+  let reliefCanvasRef: HTMLCanvasElement | undefined;
 
   function toggleMinimized(next: boolean) {
     setMinimized(next);
@@ -226,6 +240,22 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
     return props.data.layers.polities.filter((p) => p.y0 <= y && p.y1 >= y);
   });
 
+  createEffect(() => {
+    const hasLoc = hasLocations();
+    const min = minimized();
+    const reliefOn = showRelief();
+    const b = viewBounds();
+    const _rev = demRevision();
+    if (!hasLoc || min || !reliefOn) return;
+    void ensureDemForBounds(b, () => {
+      setDemRevision((n) => n + 1);
+    }).then(() => {
+      if (reliefCanvasRef && !minimized() && showRelief()) {
+        renderHillshade2D(reliefCanvasRef, b, props.data.layers.land, { exaggeration: 2.6 });
+      }
+    });
+  });
+
   function formatVerseLabel(vid: number): string {
     const u = unpackVerseId(vid);
     const usfm = props.books.find((b) => b.id === u.book)?.usfm ?? `Book ${u.book}`;
@@ -271,9 +301,26 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
               <Badge variant="soft">{formatAstroYear(inferredYear())}</Badge>
               <button
                 type="button"
+                class={`btn btn-xs ${showRelief() ? 'chip-on' : ''}`}
+                onClick={() => setShowRelief((v) => !v)}
+                title="Toggle shaded topographic relief"
+                aria-label="Toggle shaded topographic relief"
+              >
+                <Mountain size={11} />
+              </button>
+              <button
+                type="button"
+                class="btn btn-xs btn-primary"
+                onClick={() => props.onOpenAtlas(inspectedPlace()?.name ?? null, 'place', '3d')}
+                title="Open 3D Topography Diorama in Biblical Atlas"
+              >
+                3D
+              </button>
+              <button
+                type="button"
                 class="btn btn-xs"
-                onClick={() => props.onOpenAtlas(inspectedPlace()?.name ?? null, 'place')}
-                title="Open full Biblical Atlas"
+                onClick={() => props.onOpenAtlas(inspectedPlace()?.name ?? null, 'place', 'offline')}
+                title="Open 2D Relief Atlas"
               >
                 <Maximize2 size={11} />
               </button>
@@ -289,11 +336,19 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
             </div>
           </div>
 
-          {/* Interactive Mini SVG Map */}
+          {/* Interactive Mini SVG Map with Topographic Relief */}
           <div class="passage-map-canvas">
+            <Show when={showRelief()}>
+              <canvas
+                ref={reliefCanvasRef}
+                width={MINI_W}
+                height={MINI_H}
+                class="passage-map-relief-canvas"
+              />
+            </Show>
             <svg
               viewBox={`0 0 ${MINI_W} ${MINI_H}`}
-              class="passage-map-svg"
+              class={`passage-map-svg ${showRelief() ? 'has-relief' : ''}`}
               role="img"
               aria-label={`Map of places in ${props.reference}`}
               onClick={() => props.onFocusPlace(null)}
@@ -301,7 +356,7 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
               <rect
                 width={MINI_W}
                 height={MINI_H}
-                fill="color-mix(in oklch, var(--semantic-blue) 12%, var(--background))"
+                fill={showRelief() ? 'transparent' : 'color-mix(in oklch, var(--semantic-blue) 12%, var(--background))'}
               />
 
               {/* Landmasses (Natural Earth, Public Domain) */}
@@ -310,9 +365,9 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
                   {(ring) => (
                     <path
                       d={ringToPath(ring, true)}
-                      fill="var(--surface)"
+                      fill={showRelief() ? 'none' : 'var(--surface)'}
                       stroke="color-mix(in oklch, var(--semantic-blue) 32%, var(--border))"
-                      stroke-width="0.9"
+                      stroke-width={showRelief() ? '0.7' : '0.9'}
                     />
                   )}
                 </For>
@@ -447,13 +502,18 @@ export function PassageMapWidget(props: PassageMapWidgetProps) {
 
                   <Show when={p().where}>
                     <div class="pane-meta" style={{ 'margin-top': '2px' }}>
-                      Today: {p().where} · {p().certainty.replace('_', ' ')}
+                      Today: {p().where} · {formatElevation(sampleElevationMeters(p().lon, p().lat))}
+                    </div>
+                  </Show>
+                  <Show when={!p().where}>
+                    <div class="pane-meta" style={{ 'margin-top': '2px' }}>
+                      Elev: {formatElevation(sampleElevationMeters(p().lon, p().lat))} · {p().certainty.replace('_', ' ')}
                     </div>
                   </Show>
 
                   <Show when={ent()?.description}>
                     <div class="passage-map-entity-desc">
-                      {ent()!.description} ({ent()!.verses.length} Bible refs)
+                      {ent()!.description.replace(/<\/?ref[^>]*>/g, '')} ({ent()!.verses.length} Bible refs)
                     </div>
                   </Show>
 

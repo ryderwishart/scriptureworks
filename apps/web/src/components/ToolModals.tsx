@@ -45,6 +45,7 @@ interface ToolModalsProps {
   onClose: () => void;
   atlasPlaceQuery?: string | null;
   atlasInitialTab?: 'place' | 'article' | 'ancient' | 'tours' | 'timeline' | null;
+  atlasInitialMode?: '3d' | 'offline' | 'online' | null;
   thematicsInitialView?: 'formations' | 'neighborhood' | null;
   thematicsSeedLemma?: string | null;
   books: BookMeta[];
@@ -1178,11 +1179,11 @@ export function ToolModals(props: ToolModalsProps) {
         />
       </ModalDialog>
 
-      {/* 11. OFFLINE BIBLICAL ATLAS & GEOGRAPHY */}
+      {/* 11. BIBLICAL ATLAS, 3D TOPOGRAPHY & GEOGRAPHY */}
       <ModalDialog
         open={props.modal === 'atlas'}
-        title="Biblical Atlas & Historical Geography"
-        subtitle="Offline vector atlas (1,271 places, borders 3500 BC–AD 1300, 62 journeys, ancient writers & verbatim articles) with History Globe CC BY 4.0 / CC BY-NC-ND 4.0 attributions."
+        title="Biblical Atlas & 3D Topography"
+        subtitle="Real-elevation 3D WebGL topography & shaded relief (AWS Terrain Tiles / SRTM / ETOPO1), 1,271 places, borders 3500 BC–AD 1300, 62 journeys & articles."
         wide
         onClose={props.onClose}
       >
@@ -1198,6 +1199,7 @@ export function ToolModals(props: ToolModalsProps) {
             })()}
             initialPlaceQuery={props.atlasPlaceQuery}
             initialTab={props.atlasInitialTab}
+            initialMode={props.atlasInitialMode}
             onJumpVerse={(vid) => {
               props.onJumpVerse(vid);
             }}

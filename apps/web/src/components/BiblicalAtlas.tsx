@@ -6,6 +6,7 @@ import {
   Globe,
   Layers,
   MapPin,
+  Mountain,
   Navigation,
   Route,
   Scale,
@@ -16,7 +17,14 @@ import {
   ZoomOut,
 } from 'lucide-solid';
 import { Badge, SegmentTabs } from './ui';
+import { Terrain3DView } from './Terrain3DView';
 import { engineClient } from '../worker/client';
+import {
+  ensureDemForBounds,
+  formatElevation,
+  renderHillshade2D,
+  sampleElevationMeters,
+} from '../lib/terrainDem';
 import {
   BOOK_ID_TO_OSIS,
   POLITY_COLORS,
@@ -50,13 +58,14 @@ interface BiblicalAtlasProps {
   reference: string;
   initialPlaceQuery?: string | null;
   initialTab?: DossierTab | null;
+  initialMode?: AtlasMode | null;
   onJumpVerse: (verseId: number) => void;
   onSearchPlace: (name: string) => void;
   onRunCommand?: (cmd: string, targetVersion?: string) => void;
 }
 
-type AtlasMode = 'offline' | 'online';
-type RegionPreset = 'levant' | 'med' | 'ane' | 'world';
+type AtlasMode = '3d' | 'offline' | 'online';
+type RegionPreset = 'levant' | 'jericho' | 'galilee' | 'med' | 'ane' | 'world';
 type TimelineSubTab = 'events' | 'qa';
 
 interface CameraState {
@@ -72,6 +81,8 @@ const MAX_YEAR = 1300;
 
 const REGION_CAMERAS: Record<RegionPreset, CameraState> = {
   levant: { centerLon: 35.2, centerLat: 32.15, lonSpan: 4.2 },
+  jericho: { centerLon: 35.33, centerLat: 31.78, lonSpan: 1.45 },
+  galilee: { centerLon: 35.62, centerLat: 33.02, lonSpan: 1.9 },
   med: { centerLon: 26.5, centerLat: 36.2, lonSpan: 31.0 },
   ane: { centerLon: 40.5, centerLat: 33.2, lonSpan: 24.0 },
   world: { centerLon: 24.0, centerLat: 33.5, lonSpan: 64.0 },
@@ -102,11 +113,13 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
   const [loading, setLoading] = createSignal(true);
   const [loadError, setLoadError] = createSignal<string | null>(null);
 
-  const [mode, setMode] = createSignal<AtlasMode>('offline');
+  const [mode, setMode] = createSignal<AtlasMode>(props.initialMode ?? '3d');
   const [camera, setCamera] = createSignal<CameraState>(REGION_CAMERAS.levant);
   const [year, setYear] = createSignal<number>(30);
   const [yearPinned, setYearPinned] = createSignal(false);
 
+  const [showRelief, setShowRelief] = createSignal(true);
+  const [demRevision2d, setDemRevision2d] = createSignal(0);
   const [showBorders, setShowBorders] = createSignal(true);
   const [showRivers, setShowRivers] = createSignal(true);
   const [showRoads, setShowRoads] = createSignal(true);
@@ -129,8 +142,9 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
 
   const [showLicenses, setShowLicenses] = createSignal(false);
 
-  // Panning state for SVG map
+  // Panning state for SVG map & 2D relief canvas ref
   let svgRef: SVGSVGElement | undefined;
+  let reliefCanvasRef: HTMLCanvasElement | undefined;
   let dragState: { startX: number; startY: number; startCam: CameraState; moved: boolean } | null = null;
   let suppressNextPinClick = false;
 
@@ -232,10 +246,16 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
     }
   });
 
-  // Apply initialTab when opened from widget links (Article / Ancient)
+  // Apply initialTab & initialMode when opened from widget links (Article / Ancient / 3D)
   createEffect(() => {
     if (props.initialTab) {
       setDossierTab(props.initialTab);
+    }
+  });
+
+  createEffect(() => {
+    if (props.initialMode) {
+      setMode(props.initialMode);
     }
   });
 
@@ -384,6 +404,23 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
     }
     return close ? `${d}Z` : d;
   }
+
+  // Trigger DEM loading & render 2D shaded hillshade behind SVG when in 2D relief mode
+  createEffect(() => {
+    const b = viewBounds();
+    const data = dataPack();
+    const m = mode();
+    const reliefOn = showRelief();
+    const _rev = demRevision2d();
+    if (m !== 'offline' || !reliefOn || !data) return;
+    void ensureDemForBounds(b, () => {
+      setDemRevision2d((n) => n + 1);
+    }).then(() => {
+      if (reliefCanvasRef && mode() === 'offline' && showRelief()) {
+        renderHillshade2D(reliefCanvasRef, b, data.layers.land, { exaggeration: 2.5 });
+      }
+    });
+  });
 
   function focusPlace(place: HgPlace, zoomCloser = false) {
     setSelectedPlaceId(place.id);
@@ -707,13 +744,20 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
             value={mode()}
             onChange={(v) => setMode(v)}
             options={[
-              { value: 'offline', label: 'Offline Atlas (CC BY 4.0)' },
-              { value: 'online', label: '3D Globe (Online)' },
+              { value: '3d', label: '3D Topography' },
+              { value: 'offline', label: '2D Relief Atlas' },
+              { value: 'online', label: 'Online Globe' },
             ]}
           />
 
-          <Show when={mode() === 'offline'}>
+          <Show when={mode() !== 'online'}>
             <div class="atlas-preset-group">
+              <button type="button" class="btn btn-xs" onClick={() => setCamera(REGION_CAMERAS.jericho)}>
+                Jerusalem → Jericho
+              </button>
+              <button type="button" class="btn btn-xs" onClick={() => setCamera(REGION_CAMERAS.galilee)}>
+                Galilee &amp; Hermon
+              </button>
               <button type="button" class="btn btn-xs" onClick={() => setCamera(REGION_CAMERAS.levant)}>
                 Holy Land
               </button>
@@ -731,7 +775,7 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
         </div>
 
         <div style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap' }}>
-          <Show when={mode() === 'offline'}>
+          <Show when={mode() !== 'online'}>
             <div class="atlas-search-wrap">
               <Search size={12} />
               <input
@@ -758,12 +802,18 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
       </div>
 
       {/* Layer Toggles & Quick Search Dropdown */}
-      <Show when={mode() === 'offline'}>
+      <Show when={mode() !== 'online'}>
         <div class="atlas-subbar">
           <div style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap' }}>
             <span class="pane-meta" style={{ display: 'inline-flex', 'align-items': 'center', gap: '4px' }}>
               <Layers size={11} /> Layers:
             </span>
+            <Show when={mode() === 'offline'}>
+              <label class="atlas-layer-toggle">
+                <input type="checkbox" checked={showRelief()} onChange={(e) => setShowRelief(e.currentTarget.checked)} />
+                <Mountain size={11} /> Shaded Relief
+              </label>
+            </Show>
             <label class="atlas-layer-toggle">
               <input type="checkbox" checked={showBorders()} onChange={(e) => setShowBorders(e.currentTarget.checked)} />
               Borders ({activePolities().length})
@@ -847,7 +897,7 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
             {/* LEFT COLUMN: Offline Vector Map OR Online 3D Globe + Year Timeline */}
             <div class="atlas-main-col">
               <Show
-                when={mode() === 'offline'}
+                when={mode() !== 'online'}
                 fallback={
                   <div class="atlas-globe-wrap">
                     <div class="atlas-globe-banner">
@@ -886,11 +936,60 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                   </div>
                 }
               >
-                <div class="atlas-map-wrap">
+                <div class={`atlas-map-wrap ${mode() === '3d' ? 'atlas-3d-shell' : ''}`}>
+                  <Show
+                    when={mode() === 'offline'}
+                    fallback={
+                      <Terrain3DView
+                        bounds={viewBounds()}
+                        landRings={dataPack()?.layers.land ?? []}
+                        polities={activePolities()}
+                        rivers={dataPack()?.layers.rivers ?? []}
+                        roads={dataPack()?.layers.roads ?? []}
+                        places={dataPack()?.places ?? []}
+                        versePlaceIds={versePlaceIds()}
+                        chapterPlaceIds={chapterPlaceIds()}
+                        selectedPlaceId={selectedPlace()?.id ?? null}
+                        hoveredPlaceId={hoveredPinId()}
+                        activeTour={activeTour()}
+                        activeStopIdx={activeStopIdx()}
+                        showBorders={showBorders()}
+                        showRivers={showRivers()}
+                        showRoads={showRoads()}
+                        showAllPlaces={showAllPlaces()}
+                        year={year()}
+                        onSelectPlace={(id) => {
+                          setSelectedPlaceId(id);
+                          setPinTooltipOpen(Boolean(id));
+                        }}
+                        onHoverPlace={setHoveredPinId}
+                        onPanBounds={(dLon, dLat) =>
+                          setCamera((prev) =>
+                            clampCamera({
+                              ...prev,
+                              centerLon: prev.centerLon + dLon,
+                              centerLat: prev.centerLat + dLat,
+                            })
+                          )
+                        }
+                        onZoomBounds={zoomBy}
+                        onStepTour={stepTour}
+                      />
+                    }
+                  >
+                  <div class="atlas-2d-stage">
+                  <Show when={showRelief()}>
+                    <canvas
+                      ref={reliefCanvasRef}
+                      width={SVG_W}
+                      height={SVG_H}
+                      class="atlas-relief-canvas"
+                    />
+                  </Show>
                   <svg
                     ref={svgRef}
                     viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-                    class="atlas-svg"
+                    class={`atlas-svg ${showRelief() ? 'has-relief' : ''}`}
                     role="img"
                     aria-label="ScriptureWorks Biblical Atlas"
                     onPointerDown={handlePointerDown}
@@ -903,7 +1002,7 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                     <rect
                       width={SVG_W}
                       height={SVG_H}
-                      fill="color-mix(in oklch, var(--semantic-blue) 12%, var(--background))"
+                      fill={showRelief() ? 'transparent' : 'color-mix(in oklch, var(--semantic-blue) 12%, var(--background))'}
                     />
 
                     {/* Natural Earth 50m Landmasses (Public Domain) */}
@@ -912,9 +1011,9 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                         {(ring) => (
                           <path
                             d={ringToPath(ring, true)}
-                            fill="var(--surface)"
+                            fill={showRelief() ? 'none' : 'var(--surface)'}
                             stroke="color-mix(in oklch, var(--semantic-blue) 32%, var(--border))"
-                            stroke-width="1"
+                            stroke-width={showRelief() ? '0.8' : '1'}
                           />
                         )}
                       </For>
@@ -1177,8 +1276,10 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                       }}
                     </For>
                   </svg>
+                  </div>
+                  </Show>
 
-                  {/* Interactive Pin Annotation Tooltip Overlay */}
+                  {/* Interactive Pin Annotation Tooltip Overlay (shared by 3D & 2D) */}
                   <Show when={tooltipPlace()}>
                     {(tp) => {
                       const ent = () => tooltipEntity();
@@ -1218,12 +1319,17 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                           </div>
                           <Show when={tp().where}>
                             <div class="pane-meta" style={{ 'margin-top': '2px' }}>
-                              Modern: {tp().where}
+                              Modern: {tp().where} · Elev: {formatElevation(sampleElevationMeters(tp().lon, tp().lat))}
+                            </div>
+                          </Show>
+                          <Show when={!tp().where}>
+                            <div class="pane-meta" style={{ 'margin-top': '2px' }}>
+                              Elev: {formatElevation(sampleElevationMeters(tp().lon, tp().lat))}
                             </div>
                           </Show>
                           <Show when={ent()?.description}>
                             <div class="atlas-pin-tooltip-desc">
-                              {ent()!.description} ({ent()!.verses.length} refs)
+                              {ent()!.description.replace(/<\/?ref[^>]*>/g, '')} ({ent()!.verses.length} refs)
                             </div>
                           </Show>
                           <div style={{ display: 'flex', gap: '4px', 'flex-wrap': 'wrap', 'margin-top': '6px' }}>
@@ -1431,7 +1537,7 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
                             </Show>
 
                             <div class="pane-meta tabular-nums" style={{ 'margin-top': '4px' }}>
-                              {p().lat.toFixed(4)}°N, {p().lon.toFixed(4)}°E
+                              {p().lat.toFixed(4)}°N, {p().lon.toFixed(4)}°E · Elev {formatElevation(sampleElevationMeters(p().lon, p().lat))}
                               <Show when={typeof p().fromYear === 'number' || typeof p().toYear === 'number'}>
                                 {' · '}
                                 Attested{' '}
@@ -2014,15 +2120,19 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
             <a href="https://historyglobe.app" target="_blank" rel="noopener noreferrer">
               History Globe
             </a>{' '}
-            by Vadym Arnaut (
+            (
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
               CC BY 4.0
             </a>
-            ) · Articles &amp; Q&amp;A:{' '}
+            ) · Terrain:{' '}
+            <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">
+              AWS Terrain Tiles / SRTM / ETOPO1
+            </a>{' '}
+            · Articles:{' '}
             <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank" rel="noopener noreferrer">
               CC BY-NC-ND 4.0
             </a>{' '}
-            (Unchanged, Non-Commercial) · Atlas Code: MIT
+            · Atlas &amp; 3D Engine: MIT
           </span>
           <button
             type="button"
@@ -2045,9 +2155,19 @@ export function BiblicalAtlas(props: BiblicalAtlasProps) {
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>ScriptureWorks Atlas UI &amp; SVG Renderer</strong></td>
-                  <td>Original SolidJS code written for ScriptureWorks (zero AGPL code copied)</td>
+                  <td><strong>ScriptureWorks Atlas UI, 2D Relief &amp; WebGL 3D Engine</strong></td>
+                  <td>Original SolidJS, Hillshade, and WebGL GLSL code written for ScriptureWorks (zero AGPL code copied)</td>
                   <td><a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer">MIT</a></td>
+                </tr>
+                <tr>
+                  <td><strong>3D Topography &amp; Elevation Tiles (DEM)</strong></td>
+                  <td>
+                    <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer">
+                      AWS Open Data Terrain Tiles
+                    </a>{' '}
+                    (Tilezen/Mapzen Terrarium: NASA/USGS SRTM, USGS GMTED2010, NOAA ETOPO1)
+                  </td>
+                  <td>Open Data (USGS / NASA / NOAA Public Domain &amp; Mixed Open)</td>
                 </tr>
                 <tr>
                   <td><strong>Places, Tours, Events, Battles, Ancient Writers</strong></td>
