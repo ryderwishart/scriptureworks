@@ -65,6 +65,18 @@ impl WasmEngine {
     }
 
     #[wasm_bindgen]
+    pub fn list_ancient_packs(&self) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.inner.list_ancient_packs())
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn get_ancient_passage(&self, corpus_code: &str, passage_id: u32) -> Result<JsValue, JsValue> {
+        let res = self.inner.get_ancient_passage(corpus_code, passage_id);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
     pub fn list_books(&self) -> Result<JsValue, JsValue> {
         serde_wasm_bindgen::to_value(&Engine::list_books())
             .map_err(|e| JsValue::from_str(&e.to_string()))

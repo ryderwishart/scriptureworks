@@ -1,5 +1,6 @@
 import { createEngineWorker } from './webWorkerFactory';
 import type {
+  AncientPassageView,
   AutocompleteResponse,
   BookMeta,
   ChapterView,
@@ -20,6 +21,7 @@ import type {
   LemmaMetaInfo,
   LexiconSearchHit,
   NlPlan,
+  PackIndexEntry,
   PackManifest,
   PerfMetric,
   SearchResult,
@@ -662,6 +664,40 @@ class EngineClient {
       return res.data;
     }
     return this.call<ItfAnalysis | null>('analyze_itf', { query });
+  }
+
+  async getOptionalPacks(): Promise<PackIndexEntry[]> {
+    if (isTauriDesktop()) {
+      return this.tauriInvoke<PackIndexEntry[]>('engine_list_optional_packs');
+    }
+    return this.call<PackIndexEntry[]>('list_optional_packs');
+  }
+
+  async listAncientPacks(): Promise<PackManifest[]> {
+    if (isTauriDesktop()) {
+      return this.tauriInvoke<PackManifest[]>('engine_list_ancient_packs');
+    }
+    return this.call<PackManifest[]>('list_ancient_packs');
+  }
+
+  async loadOptionalPack(codeOrFile: string): Promise<PackManifest[]> {
+    if (isTauriDesktop()) {
+      return this.tauriInvoke<PackManifest[]>('engine_load_optional_pack', { codeOrFile });
+    }
+    return this.call<PackManifest[]>('load_optional_pack', { codeOrFile });
+  }
+
+  async getAncientPassage(corpusCode: string, passageId: number): Promise<AncientPassageView | null> {
+    if (isTauriDesktop()) {
+      return this.tauriInvoke<AncientPassageView | null>('engine_get_ancient_passage', {
+        corpusCode,
+        passageId,
+      });
+    }
+    return this.call<AncientPassageView | null>('get_ancient_passage', {
+      corpusCode,
+      passageId,
+    });
   }
 
   async getSemanticNeighborhood(

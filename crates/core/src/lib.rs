@@ -21,15 +21,16 @@ use crate::canon::{book_name, VerseId, BOOKS};
 use crate::gse::{execute_gse, gse_presets, GsePreset, GseQuery};
 use crate::normalize::strip_hebrew_cantillation;
 use crate::pack::{
-    CollationPack, CommentaryAuthor, CommentaryPack, CrossRefPack, EntityEntry, EntityPack,
-    LexiconEntry, LexiconPack, PackError, PackManifest, SyntaxPack, TextPack, VerseSyntax,
+    CollationPack, CommentaryAuthor, CommentaryPack, CorpusPack, CrossRefPack, EntityEntry,
+    EntityPack, LexiconEntry, LexiconPack, PackError, PackManifest, SyntaxPack, TextPack,
+    VerseSyntax,
 };
 use crate::query::{execute_search, parse_command_line, CommandAction, SearchResult};
 use crate::thematic::{
     compute_distributional_neighbors, compute_itf_analysis, compute_semantic_neighborhood,
-    extract_thematic_graph, lookup_lemma_meta_batch, search_thematic_subgraph,
-    DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo, SemanticNeighborhoodGraph,
-    SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
+    extract_thematic_graph, format_date_range, lookup_lemma_meta_batch, search_thematic_subgraph,
+    AncientPassageView, DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo,
+    SemanticNeighborhoodGraph, SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
 };
 use crate::tools::{
     build_variant_report, combine_verse_lists, combine_word_lists, extract_word_list,
@@ -141,6 +142,8 @@ pub struct Engine {
     pub(crate) pack_order: Vec<String>,
     pub(crate) lexicons: HashMap<String, LexiconPack>,
     pub(crate) lexicon_order: Vec<String>,
+    pub(crate) ancient_corpora: HashMap<String, CorpusPack>,
+    pub(crate) ancient_order: Vec<String>,
     pub(crate) cross_refs: Option<CrossRefPack>,
     commentaries: Option<CommentaryPack>,
     entities: Option<EntityPack>,
@@ -161,6 +164,8 @@ impl Engine {
             pack_order: Vec::new(),
             lexicons: HashMap::new(),
             lexicon_order: Vec::new(),
+            ancient_corpora: HashMap::new(),
+            ancient_order: Vec::new(),
             cross_refs: None,
             commentaries: None,
             entities: None,
@@ -181,6 +186,7 @@ impl Engine {
             4 => self.load_entity_pack_bytes(bytes),
             5 => self.load_syntax_pack_bytes(bytes),
             6 => self.load_collation_pack_bytes(bytes),
+            7 => self.load_ancient_corpus_pack_bytes(bytes),
             _ => Err(PackError::WrongKind),
         }
     }
@@ -240,6 +246,50 @@ impl Engine {
         let manifest = pack.data.manifest.clone();
         self.collation = Some(pack);
         Ok(manifest)
+    }
+
+    pub fn load_ancient_corpus_pack_bytes(&mut self, bytes: &[u8]) -> Result<PackManifest, PackError> {
+        let pack = CorpusPack::from_bytes(bytes)?;
+        let manifest = pack.data.manifest.clone();
+        let code = manifest.code.to_ascii_uppercase();
+        if !self.ancient_corpora.contains_key(&code) {
+            self.ancient_order.push(code.clone());
+        }
+        self.ancient_corpora.insert(code, pack);
+        Ok(manifest)
+    }
+
+    pub fn list_ancient_packs(&self) -> Vec<PackManifest> {
+        self.ancient_order
+            .iter()
+            .filter_map(|c| self.ancient_corpora.get(c).map(|p| p.data.manifest.clone()))
+            .collect()
+    }
+
+    pub fn get_ancient_passage(&self, corpus_code: &str, passage_id: u32) -> Option<AncientPassageView> {
+        let pack = self.ancient_corpora.get(&corpus_code.to_ascii_uppercase())?;
+        let &pidx = pack.passage_lookup.get(&passage_id)?;
+        let span = pack.data.passages.get(pidx)?;
+        let text = pack.passage_text(pidx);
+        let tokens = pack.passage_tokens(pidx);
+        let m = &pack.data.manifest;
+        Some(AncientPassageView {
+            corpus_code: m.code.clone(),
+            corpus_label: m.title.clone(),
+            license: m.license.clone(),
+            attribution: m.attribution.clone(),
+            source_url: m.source_url.clone(),
+            language: m.language.clone(),
+            is_rtl: m.is_rtl,
+            epoch: pack.data.epoch.clone(),
+            reference: pack.s(span.ref_id).to_string(),
+            work_title: pack.s(span.work_id).to_string(),
+            stratum: pack.s(span.stratum_id).to_string(),
+            genre: pack.s(span.genre_id).to_string(),
+            date_label: format_date_range(span.date_min, span.date_max),
+            text,
+            tokens,
+        })
     }
 
     pub fn get_syntax(&self, verse_id: VerseId) -> Option<VerseSyntax> {
@@ -302,6 +352,7 @@ impl Engine {
         if let Some(ref p) = self.entities { out.push(p.data.manifest.clone()); }
         if let Some(ref p) = self.syntax { out.push(p.data.manifest.clone()); }
         if let Some(ref p) = self.collation { out.push(p.data.manifest.clone()); }
+        out.extend(self.list_ancient_packs());
         out
     }
 
@@ -855,6 +906,8 @@ impl Engine {
 
         let mut target_packs: Vec<&TextPack> = Vec::new();
         let mut seen_codes: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut ancient_packs: Vec<&CorpusPack> = Vec::new();
+        let mut seen_ancient: std::collections::HashSet<String> = std::collections::HashSet::new();
 
         if !query.corpus_codes.is_empty() {
             for code in &query.corpus_codes {
@@ -862,6 +915,10 @@ impl Engine {
                 if let Some(p) = self.packs.get(&upper).filter(|p| p.data.manifest.has_morphology) {
                     if seen_codes.insert(p.data.manifest.code.clone()) {
                         target_packs.push(p);
+                    }
+                } else if let Some(ap) = self.ancient_corpora.get(&upper) {
+                    if seen_ancient.insert(ap.data.manifest.code.clone()) {
+                        ancient_packs.push(ap);
                     }
                 }
             }
@@ -889,11 +946,20 @@ impl Engine {
             }
         }
 
-        if target_packs.is_empty() {
+        for code in &query.ancient_corpus_codes {
+            let upper = code.to_ascii_uppercase();
+            if let Some(ap) = self.ancient_corpora.get(&upper) {
+                if seen_ancient.insert(ap.data.manifest.code.clone()) {
+                    ancient_packs.push(ap);
+                }
+            }
+        }
+
+        if target_packs.is_empty() && ancient_packs.is_empty() {
             target_packs.push(anchor);
         }
 
-        Some(compute_itf_analysis(&target_packs, self.syntax.as_ref(), query))
+        Some(compute_itf_analysis(&target_packs, &ancient_packs, self.syntax.as_ref(), query))
     }
 
     fn resolve_morph_pack_for_script(&self, version_code: &str, text: &str) -> Option<&TextPack> {

@@ -6683,3 +6683,231 @@ button.sw-badge:hover {
   line-height: 1.4;
   color: var(--foreground);
 }
+
+/* Ancient Original-Language Shelf & Passage Reader Drawer */
+.itf-ancient-shelf {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.itf-ancient-shelf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.itf-ancient-batch-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.itf-ancient-epochs {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.itf-epoch-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.itf-epoch-tag {
+  font-size: 0.67rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+  min-width: 145px;
+}
+
+.itf-epoch-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.itf-ancient-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.itf-ancient-pill:hover {
+  border-color: var(--semantic-blue);
+}
+
+.itf-ancient-pill.is-active {
+  border-color: var(--semantic-emerald);
+  background: color-mix(in oklch, var(--semantic-emerald) 15%, var(--background));
+}
+
+.itf-ancient-pill.is-loaded {
+  border-color: var(--border);
+  opacity: 0.72;
+}
+
+.itf-ancient-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.itf-ancient-meta {
+  font-size: 0.64rem;
+  font-family: var(--font-mono);
+  color: var(--muted-foreground);
+}
+
+.itf-stratum-seg.is-anc {
+  border-left: 3px solid #8b5cf6;
+  background: color-mix(in oklch, #8b5cf6 9%, var(--background));
+}
+
+.itf-corpus-badge.is-anc,
+.itf-corpus-badge.is-glaux-2t,
+.itf-corpus-badge.is-papyri-grc,
+.itf-corpus-badge.is-dss-qumran,
+.itf-corpus-badge.is-epigraphy-iip,
+.itf-corpus-badge.is-patristic-grc,
+.itf-corpus-badge.is-syriac,
+.itf-corpus-badge.is-coptic,
+.itf-corpus-badge.is-rabbinic,
+.itf-corpus-badge.is-classical-grc,
+.itf-corpus-badge.is-ane-semitic {
+  background: color-mix(in oklch, #8b5cf6 16%, var(--background));
+  color: #a78bfa;
+}
+
+.itf-cross-badge {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.59rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in oklch, #8b5cf6 18%, var(--background));
+  color: #a78bfa;
+}
+
+.itf-match-tag.is-cross_lingual {
+  background: color-mix(in oklch, #8b5cf6 20%, var(--background));
+  color: #a78bfa;
+}
+
+.itf-drawer {
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.itf-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.itf-drawer-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.86rem;
+}
+
+.itf-drawer-meta {
+  font-size: 0.71rem;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+
+.itf-drawer-text {
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--background);
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.itf-drawer-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.itf-tok-chip {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 7px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  font-size: 0.7rem;
+}
+
+.itf-tok-surf {
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.itf-tok-lem {
+  font-size: 0.67rem;
+  color: var(--semantic-blue);
+}
+
+.itf-tok-gl {
+  font-size: 0.66rem;
+  color: var(--muted-foreground);
+}
+
+.itf-tok-dep {
+  font-size: 0.6rem;
+  font-family: var(--font-mono);
+  color: var(--muted-foreground);
+}
+
+.itf-drawer-attr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.7rem;
+  color: var(--muted-foreground);
+}
+
+.itf-attr-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--semantic-blue);
+  text-decoration: none;
+}
+
+.itf-attr-link:hover {
+  text-decoration: underline;
+}

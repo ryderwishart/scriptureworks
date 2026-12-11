@@ -46,5 +46,17 @@ ScriptureWorks is a **100% free, non-commercial gift to pastors and scholars eve
     https://historyglobe.app (Vadym Arnaut) — 746 English place articles and 200 English answered questions, stored in a strictly separate pack and displayed **100% verbatim and unchanged** for non-commercial use only, with credit and license links. No derivatives or translations are distributed. Text and data mining (including ML training/evaluation) is reserved by the copyright holder (EU Directive 2019/790 Art. 4(3)), respected via `tdm-reservation: 1` and `robots.txt`.
 16. **Optional Online 3D Globe Embed (`historyglobe.app`)** — AGPL-3.0-or-later (External Web App)  
     When the user switches the Biblical Atlas to the optional **3D Globe (Online)** tab, ScriptureWorks embeds `https://historyglobe.app/?embed=1` via the official iframe protocol (`github.com/ArVaViT/history-globe`). Zero AGPL-3.0 source code is copied into MIT-licensed ScriptureWorks.
-17. **Tribute**  
+17. **Optional On-Demand Ancient Original-Language Corpora (`anc-*.spack`, Phases 1–3)**  
+    Optional packs loaded on demand for Intertextual Thematic Formations (ITF Mean + Multiple) across Pre-Biblical, Second Temple, Documentary Papyri, and Post-Biblical original-language witnesses:
+    - **Second Temple & Hellenistic Greek (`GLAUX-2T`)** — CC BY-SA 4.0 / CC BY-NC (`github.com/alekkeersmaekers/glaux`, Alek Keersmaekers, KU Leuven)
+    - **Greek Documentary Papyri (`PAPYRI-GRC`)** — CC BY 3.0 (`github.com/alekkeersmaekers/duke-nlp` & `papyri.info` / DDbDP)
+    - **Dead Sea Scrolls & Extra-Biblical Hebrew (`DSS-QUMRAN`)** — CC BY-NC 4.0 / MIT (`github.com/ETCBC/dss` & `github.com/ETCBC/extrabiblical`, Martin Abegg / Martijn Naaijer / Dirk Roorda / ETCBC)
+    - **Inscriptions of Israel/Palestine (`EPIGRAPHY-IIP`)** — CC BY-NC 4.0 (`github.com/Brown-University-Library/iip-texts`, Michael Satlow / Brown University Library)
+    - **Apostolic Fathers & Early Patristics (`PATRISTIC-GRC`)** — CC BY-SA 4.0 (`github.com/OpenGreekAndLatin/First1KGreek` & GLAUx Clement of Alexandria)
+    - **Classical Syriac Peshitta NT & OT (`SYRIAC`)** — MIT / CC BY-NC (`github.com/ETCBC/syrnt` & `github.com/ETCBC/peshitta`, George A. Kiraz / SEDRA / ETCBC)
+    - **Coptic Scriptorium (`COPTIC`)** — CC BY 4.0 (`github.com/CopticScriptorium/corpora`, Caroline T. Schroeder, Amir Zeldes et al.)
+    - **Rabbinic Mishnah & Targum Onkelos (`RABBINIC`)** — Public Domain / CC0 / CC BY-NC (`github.com/Sefaria/Sefaria-Export` & Sefaria Open Text Library)
+    - **Archaic & Classical Greek (`CLASSICAL-GRC`)** — CC BY-SA 4.0 (`github.com/alekkeersmaekers/glaux` & Perseus / Pedalion Dependency Treebanks)
+    - **Pre-Biblical ANE (`ANE-SEMITIC`)** — CC BY-NC 4.0 / CC BY-SA 4.0 (`github.com/DT-UCPH/cuc` Copenhagen Ugarit Corpus, `github.com/Nino-cunei/oldbabylonian` AbB Old Babylonian, `github.com/oraec/corpus_raw_data` ORAEC Egyptian)
+18. **Tribute**  
     Inspired by the speed, Command Line, live hover Analysis/Use workflow, and original-language discipline of **BibleWorks** (1992–2018). ScriptureWorks is an independent project and is not affiliated with BibleWorks, LLC.

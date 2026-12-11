@@ -1,9 +1,13 @@
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onMount } from 'solid-js';
 import {
   ArrowUpRight,
+  BookOpen,
   Copy,
+  Download,
+  ExternalLink,
   GitCompare,
   Layers,
+  Loader,
   Pin,
   Sparkles,
   X,
@@ -11,11 +15,14 @@ import {
 import { Badge, EmptyState, SegmentTabs } from './ui';
 import { engineClient } from '../worker/client';
 import type {
+  AncientPassageView,
   GlauxDistPack,
   ItfAnalysis,
   ItfMeanEdge,
   ItfMeanSlot,
   ItfWitness,
+  PackIndexEntry,
+  PackManifest,
   SubgraphQueryEdge,
   SubgraphQueryNode,
   SubgraphSimilarTerm,
@@ -188,7 +195,39 @@ function deriveCandidateMotifs(graph: ThematicFormationGraph | null): CandidateM
 }
 
 function witnessKey(w: ItfWitness): string {
-  return `${w.corpus_code}:${w.verse_id}`;
+  return w.is_extra_biblical
+    ? `${w.corpus_code}:p${w.passage_id ?? 0}`
+    : `${w.corpus_code}:v${w.verse_id}`;
+}
+
+const EPOCH_ORDER = ['Pre-Biblical', 'Second Temple & Papyri', 'Post-Biblical'] as const;
+
+const PHASE1_CODES = new Set(['GLAUX-2T', 'PAPYRI-GRC', 'DSS-QUMRAN']);
+
+function inferEpoch(entry: PackIndexEntry): string {
+  if (entry.epoch) return entry.epoch;
+  const code = entry.manifest.code.toUpperCase();
+  if (code === 'ANE-SEMITIC' || code === 'CLASSICAL-GRC') return 'Pre-Biblical';
+  if (
+    code === 'GLAUX-2T' ||
+    code === 'PAPYRI-GRC' ||
+    code === 'DSS-QUMRAN' ||
+    code === 'EPIGRAPHY-IIP'
+  ) {
+    return 'Second Temple & Papyri';
+  }
+  return 'Post-Biblical';
+}
+
+function witnessIsCrossLingual(w: ItfWitness): boolean {
+  return w.slots.some((s) => s.present && s.match_kind === 'cross_lingual');
+}
+
+function witnessIsRtl(w: ItfWitness, fallbackHeb: boolean): boolean {
+  if (w.language) {
+    return w.language === 'heb' || w.language === 'arc' || w.language === 'syr';
+  }
+  return fallbackHeb;
 }
 
 function truncLabel(s: string, maxLen: number): string {
@@ -218,8 +257,111 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
   const [loading, setLoading] = createSignal(false);
   const [toastMsg, setToastMsg] = createSignal('');
 
+  const [optionalPacks, setOptionalPacks] = createSignal<PackIndexEntry[]>([]);
+  const [loadedAncientCodes, setLoadedAncientCodes] = createSignal<Set<string>>(new Set());
+  const [enabledAncientCodes, setEnabledAncientCodes] = createSignal<Set<string>>(new Set());
+  const [loadingPackCodes, setLoadingPackCodes] = createSignal<Set<string>>(new Set());
+  const [batchLoading, setBatchLoading] = createSignal(false);
+  const [drawerPassage, setDrawerPassage] = createSignal<AncientPassageView | null>(null);
+  const [drawerLoading, setDrawerLoading] = createSignal(false);
+
   const isHeb = createMemo(() => props.rawGraph?.language === 'heb');
   const candidateMotifs = createMemo(() => deriveCandidateMotifs(props.rawGraph));
+
+  onMount(() => {
+    void Promise.all([engineClient.getOptionalPacks(), engineClient.listAncientPacks()])
+      .then(([opt, loaded]) => {
+        setOptionalPacks(opt);
+        const loadedSet = new Set<string>(loaded.map((m: PackManifest) => m.code.toUpperCase()));
+        setLoadedAncientCodes(loadedSet);
+        if (loadedSet.size > 0) {
+          setEnabledAncientCodes(new Set<string>(loadedSet));
+        }
+      })
+      .catch(() => {});
+  });
+
+  async function toggleOrLoadAncientPack(entry: PackIndexEntry) {
+    const code = entry.manifest.code.toUpperCase();
+    if (loadedAncientCodes().has(code)) {
+      setEnabledAncientCodes((prev) => {
+        const next = new Set(prev);
+        if (next.has(code)) next.delete(code);
+        else next.add(code);
+        return next;
+      });
+      return;
+    }
+    setLoadingPackCodes((prev) => new Set(prev).add(code));
+    try {
+      const updated = await engineClient.loadOptionalPack(entry.file);
+      const nextLoaded = new Set<string>(updated.map((m) => m.code.toUpperCase()));
+      setLoadedAncientCodes(nextLoaded);
+      setEnabledAncientCodes((prev) => new Set(prev).add(code));
+      showToast(`Loaded ${entry.manifest.title}`);
+    } catch (err) {
+      showToast(`Failed loading ${code}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoadingPackCodes((prev) => {
+        const next = new Set(prev);
+        next.delete(code);
+        return next;
+      });
+    }
+  }
+
+  async function loadPackGroup(filterFn: (e: PackIndexEntry) => boolean, label: string) {
+    const targets = optionalPacks().filter(
+      (e) => filterFn(e) && !loadedAncientCodes().has(e.manifest.code.toUpperCase())
+    );
+    if (targets.length === 0) {
+      setEnabledAncientCodes((prev) => {
+        const next = new Set(prev);
+        for (const e of optionalPacks().filter(filterFn)) {
+          if (loadedAncientCodes().has(e.manifest.code.toUpperCase())) {
+            next.add(e.manifest.code.toUpperCase());
+          }
+        }
+        return next;
+      });
+      return;
+    }
+    setBatchLoading(true);
+    try {
+      for (const entry of targets) {
+        await toggleOrLoadAncientPack(entry);
+      }
+      showToast(`Loaded ${label} corpora`);
+    } finally {
+      setBatchLoading(false);
+    }
+  }
+
+  async function openWitnessTarget(w: ItfWitness) {
+    if (w.is_extra_biblical && w.passage_id != null) {
+      setDrawerLoading(true);
+      try {
+        const p = await engineClient.getAncientPassage(w.corpus_code, w.passage_id);
+        setDrawerPassage(p);
+      } finally {
+        setDrawerLoading(false);
+      }
+    } else {
+      props.onJumpVerse(w.verse_id, w.corpus_code);
+      props.onClose?.();
+    }
+  }
+
+  const packsByEpoch = createMemo(() => {
+    const map = new Map<string, PackIndexEntry[]>();
+    for (const ep of EPOCH_ORDER) map.set(ep, []);
+    for (const e of optionalPacks()) {
+      const ep = inferEpoch(e);
+      if (!map.has(ep)) map.set(ep, []);
+      map.get(ep)!.push(e);
+    }
+    return Array.from(map.entries()).filter(([, list]) => list.length > 0);
+  });
 
   // Auto-seed the top formation from the current pericope when entering ITF with no active selection
   createEffect(() => {
@@ -255,6 +397,7 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
     const heb = isHeb();
     const choice = corpusChoice();
     const ver = props.rawGraph?.version_code ?? props.activeVersion;
+    const ancient_corpus_codes = Array.from(enabledAncientCodes());
 
     const corpus_codes = heb
       ? ['WLC']
@@ -271,11 +414,12 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
       .analyzeItf({
         version_code: ver,
         corpus_codes,
+        ancient_corpus_codes,
         nodes: enrichedNodes,
         edges,
         anchor_verse_ids: props.anchorVerseIds,
         include_similar: incSim,
-        max_witnesses: 80,
+        max_witnesses: 120,
       })
       .then((res) => {
         setAnalysis(res);
@@ -590,6 +734,83 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
             </span>
           </Show>
         </div>
+
+        {/* ANCIENT ORIGINAL-LANGUAGE CORPORA SHELF (ON-DEMAND PHASE 1–3 PACKS) */}
+        <Show when={optionalPacks().length > 0}>
+          <div class="itf-ancient-shelf">
+            <div class="itf-ancient-shelf-head">
+              <span class="itf-label-muted">
+                <BookOpen size={12} /> Ancient Original-Language Corpora (On-Demand OPFS Cache)
+              </span>
+              <div class="itf-ancient-batch-btns">
+                <button
+                  type="button"
+                  class="btn btn-xs"
+                  disabled={batchLoading()}
+                  onClick={() =>
+                    void loadPackGroup(
+                      (e) => PHASE1_CODES.has(e.manifest.code.toUpperCase()),
+                      'Phase 1 (Second Temple, Papyri & DSS)'
+                    )
+                  }
+                  title="Load Second Temple Greek, Greek Papyri & Dead Sea Scrolls"
+                >
+                  <Download size={11} /> Load Phase 1
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs"
+                  disabled={batchLoading()}
+                  onClick={() => void loadPackGroup(() => true, 'All 10 Ancient')}
+                  title="Load all Pre-Biblical, Second Temple, and Post-Biblical original-language corpora"
+                >
+                  <Download size={11} /> Load All ({optionalPacks().length})
+                </button>
+              </div>
+            </div>
+
+            <div class="itf-ancient-epochs">
+              <For each={packsByEpoch()}>
+                {([epochName, list]) => (
+                  <div class="itf-epoch-row">
+                    <span class="itf-epoch-tag">{epochName}</span>
+                    <div class="itf-epoch-pills">
+                      <For each={list}>
+                        {(entry) => {
+                          const code = entry.manifest.code.toUpperCase();
+                          const isLoaded = () => loadedAncientCodes().has(code);
+                          const isEnabled = () => enabledAncientCodes().has(code);
+                          const isLoading = () => loadingPackCodes().has(code);
+                          const sizeMb = (entry.size / (1024 * 1024)).toFixed(1);
+                          return (
+                            <button
+                              type="button"
+                              class={`itf-ancient-pill ${isLoaded() ? (isEnabled() ? 'is-active' : 'is-loaded') : 'is-unloaded'}`}
+                              disabled={isLoading()}
+                              onClick={() => void toggleOrLoadAncientPack(entry)}
+                              title={`${entry.manifest.title} (${entry.manifest.license}) — ${entry.manifest.attribution}`}
+                            >
+                              <span class="itf-ancient-code">{entry.manifest.code}</span>
+                              <span class="itf-ancient-meta">
+                                {isLoading() ? (
+                                  <Loader size={10} class="spin" />
+                                ) : isLoaded() ? (
+                                  isEnabled() ? 'ON' : 'OFF'
+                                ) : (
+                                  `+ ${sizeMb} MB`
+                                )}
+                              </span>
+                            </button>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
       </div>
 
       <Show
@@ -672,7 +893,7 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                           return (
                             <button
                               type="button"
-                              class={`itf-stratum-seg ${st.corpus_code === 'LXX' ? 'is-lxx' : st.corpus_code === 'WLC' ? 'is-wlc' : 'is-nt'} ${isSel() ? 'active' : ''}`}
+                              class={`itf-stratum-seg ${st.corpus_code === 'LXX' ? 'is-lxx' : st.corpus_code === 'WLC' ? 'is-wlc' : st.corpus_code === 'N1904' || st.corpus_code === 'SRGNT' ? 'is-nt' : 'is-anc'} ${isSel() ? 'active' : ''}`}
                               style={{ flex: `${pct} 1 0%` }}
                               onClick={() =>
                                 setStratumFilter((cur) => (cur === st.stratum ? null : st.stratum))
@@ -754,14 +975,16 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                     class="itf-ref-link"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      props.onJumpVerse(w.verse_id, w.corpus_code);
-                                      props.onClose?.();
+                                      void openWitnessTarget(w);
                                     }}
                                   >
                                     {w.reference} <ArrowUpRight size={10} />
                                   </button>
                                 </div>
                                 <div class="itf-mini-card-badges">
+                                  <Show when={witnessIsCrossLingual(w)}>
+                                    <span class="itf-cross-badge">CROSS-LING</span>
+                                  </Show>
                                   <Show when={w.polarity_flipped}>
                                     <span class="tf-flip-badge">¬ FLIP</span>
                                   </Show>
@@ -771,7 +994,10 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                 </div>
                               </div>
 
-                              <div class="itf-mini-stratum">{w.stratum}</div>
+                              <div class="itf-mini-stratum">
+                                {w.stratum}
+                                {w.date_label ? ` · ${w.date_label}` : ''}
+                              </div>
 
                               <svg
                                 class="itf-mini-svg"
@@ -1176,10 +1402,13 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                     class="itf-ref-link"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      props.onJumpVerse(w.verse_id, w.corpus_code);
-                                      props.onClose?.();
+                                      void openWitnessTarget(w);
                                     }}
-                                    title={`Jump to ${w.reference} in ${w.corpus_code}`}
+                                    title={
+                                      w.is_extra_biblical
+                                        ? `Inspect ${w.reference} (${w.work_title || w.corpus_code})`
+                                        : `Jump to ${w.reference} in ${w.corpus_code}`
+                                    }
                                   >
                                     {w.reference} <ArrowUpRight size={10} />
                                   </button>
@@ -1187,22 +1416,31 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                     <Pin size={10} class="itf-pin-icon" />
                                   </Show>
                                 </div>
-                                <div class="itf-witness-stratum">{w.stratum}</div>
+                                <div class="itf-witness-stratum">
+                                  {w.stratum}
+                                  {w.date_label ? ` · ${w.date_label}` : ''}
+                                  {w.genre ? ` · ${w.genre}` : ''}
+                                </div>
+                                <Show when={witnessIsCrossLingual(w)}>
+                                  <span class="itf-cross-badge">CROSS-LING</span>
+                                </Show>
                               </td>
 
                               <For each={w.slots}>
-                                {(sl) => (
+                                {(sl) => {
+                                  const rtl = witnessIsRtl(w, isHeb());
+                                  return (
                                   <td class={`itf-cell-slot ${!sl.present ? 'is-missing' : sl.match_kind === 'exact' ? 'is-exact' : 'is-sub'}`}>
                                     <Show
                                       when={sl.present}
                                       fallback={<span class="pane-meta">—</span>}
                                     >
-                                      <div class="itf-slot-word">
-                                        <span class={isHeb() ? 'text-heb' : 'text-grc'}>
+                                      <div class="itf-slot-word" dir={rtl ? 'rtl' : 'ltr'}>
+                                        <span class={rtl ? 'text-heb' : 'text-grc'}>
                                           {sl.matched_surface || sl.matched_lemma}
                                         </span>
                                         <Show when={sl.matched_surface && sl.matched_surface !== sl.matched_lemma}>
-                                          <span class={`itf-slot-lem ${isHeb() ? 'text-heb' : 'text-grc'}`}>
+                                          <span class={`itf-slot-lem ${rtl ? 'text-heb' : 'text-grc'}`}>
                                             ({sl.matched_lemma})
                                           </span>
                                         </Show>
@@ -1214,16 +1452,19 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                         <span class={`itf-match-tag is-${sl.match_kind}`}>
                                           {sl.match_kind === 'exact'
                                             ? 'EXACT'
-                                            : sl.match_kind === 'hypernym'
-                                              ? `↑ HYP ${sl.similarity.toFixed(2)}`
-                                              : sl.match_kind === 'hyponym'
-                                                ? `↓ HYPO ${sl.similarity.toFixed(2)}`
-                                                : `SYN ${sl.similarity.toFixed(2)}`}
+                                            : sl.match_kind === 'cross_lingual'
+                                              ? 'GLOSS BRIDGE'
+                                              : sl.match_kind === 'hypernym'
+                                                ? `↑ HYP ${sl.similarity.toFixed(2)}`
+                                                : sl.match_kind === 'hyponym'
+                                                  ? `↓ HYPO ${sl.similarity.toFixed(2)}`
+                                                  : `SYN ${sl.similarity.toFixed(2)}`}
                                         </span>
                                       </div>
                                     </Show>
                                   </td>
-                                )}
+                                );
+                                }}
                               </For>
 
                               <td class="itf-cell-ops">
@@ -1255,7 +1496,10 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                                 </div>
                               </td>
 
-                              <td class={`itf-cell-snippet ${isHeb() ? 'text-heb' : 'text-grc'}`}>
+                              <td
+                                class={`itf-cell-snippet ${witnessIsRtl(w, isHeb()) ? 'text-heb' : 'text-grc'}`}
+                                dir={witnessIsRtl(w, isHeb()) ? 'rtl' : 'ltr'}
+                              >
                                 {w.snippet}
                               </td>
                             </tr>
@@ -1266,6 +1510,87 @@ export function IntertextualFormationsView(props: IntertextualFormationsViewProp
                   </table>
                 </div>
               </div>
+
+              {/* ANCIENT PASSAGE READER DRAWER */}
+              <Show when={drawerPassage() || drawerLoading()}>
+                <div class="itf-drawer">
+                  <Show
+                    when={!drawerLoading() && drawerPassage()}
+                    fallback={<div class="pane-meta">Loading ancient passage tokens…</div>}
+                  >
+                    {(p) => (
+                      <>
+                        <div class="itf-drawer-head">
+                          <div>
+                            <div class="itf-drawer-title">
+                              <span class="itf-corpus-badge is-anc">{p().corpus_code}</span>
+                              <strong>{p().reference}</strong>
+                              <Show when={p().work_title}>
+                                <span>— {p().work_title}</span>
+                              </Show>
+                            </div>
+                            <div class="itf-drawer-meta">
+                              {p().epoch} · {p().stratum}
+                              {p().date_label ? ` · ${p().date_label}` : ''}
+                              {p().genre ? ` · ${p().genre}` : ''} · License: {p().license}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            class="btn btn-xs"
+                            onClick={() => setDrawerPassage(null)}
+                            aria-label="Close passage reader"
+                          >
+                            <X size={12} /> Close
+                          </button>
+                        </div>
+
+                        <div
+                          class={`itf-drawer-text ${p().is_rtl ? 'text-heb' : 'text-grc'}`}
+                          dir={p().is_rtl ? 'rtl' : 'ltr'}
+                        >
+                          {p().text}
+                        </div>
+
+                        <div class="itf-drawer-tokens" dir={p().is_rtl ? 'rtl' : 'ltr'}>
+                          <For each={p().tokens}>
+                            {(tok) => (
+                              <div class="itf-tok-chip" title={`${tok.lemma} ${tok.morph} ${tok.deprel}`}>
+                                <span class={`itf-tok-surf ${p().is_rtl ? 'text-heb' : 'text-grc'}`}>
+                                  {tok.surface}
+                                </span>
+                                <span class="itf-tok-lem">{tok.lemma}</span>
+                                <Show when={tok.gloss}>
+                                  <span class="itf-tok-gl">{tok.gloss}</span>
+                                </Show>
+                                <Show when={tok.morph || tok.deprel}>
+                                  <span class="itf-tok-dep">
+                                    {[tok.morph, tok.deprel].filter(Boolean).join(' · ')}
+                                  </span>
+                                </Show>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+
+                        <div class="itf-drawer-attr">
+                          <span>{p().attribution}</span>
+                          <Show when={p().source_url}>
+                            <a
+                              href={p().source_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="itf-attr-link"
+                            >
+                              Source <ExternalLink size={10} />
+                            </a>
+                          </Show>
+                        </div>
+                      </>
+                    )}
+                  </Show>
+                </div>
+              </Show>
             </>
           );
         }}

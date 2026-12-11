@@ -423,5 +423,195 @@
     },
     "size": 517175,
     "tier": "background"
+  },
+  {
+    "epoch": "Pre-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-ane-semitic.spack",
+    "file": "anc-ane-semitic.spack",
+    "manifest": {
+      "attribution": "Copenhagen Ugarit Corpus (DT-UCPH/cuc), AbB Old Babylonian (Nino-cunei), ORAEC Egyptian",
+      "code": "ANE-SEMITIC",
+      "has_morphology": true,
+      "id": "anc-ane-semitic",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "ane",
+      "license": "CC BY-NC 4.0 / CC BY-SA 4.0",
+      "source_url": "https://github.com/DT-UCPH/cuc",
+      "title": "Pre-Biblical ANE (Ugaritic KTU, Old Babylonian Akkadian, Egyptian ORAEC)"
+    },
+    "size": 868902,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Post-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-apostolic-patristic-grc.spack",
+    "file": "anc-apostolic-patristic-grc.spack",
+    "manifest": {
+      "attribution": "Open Greek and Latin (First1KGreek) & GLAUx Corpus (Clement of Alexandria)",
+      "code": "PATRISTIC-GRC",
+      "has_morphology": true,
+      "id": "anc-apostolic-patristic-grc",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "grc",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/OpenGreekAndLatin/First1KGreek",
+      "title": "Apostolic Fathers & Early Patristics (Didache, Clement, Ignatius, Hermas, Justin)"
+    },
+    "size": 1986206,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Pre-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-classical-grc.spack",
+    "file": "anc-classical-grc.spack",
+    "manifest": {
+      "attribution": "GLAUx Corpus & Perseus / Pedalion Dependency Treebanks",
+      "code": "CLASSICAL-GRC",
+      "has_morphology": true,
+      "id": "anc-classical-grc",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "grc",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://github.com/alekkeersmaekers/glaux",
+      "title": "Archaic & Classical Greek (Homer, Hesiod, Sophocles, Plato, Aristotle)"
+    },
+    "size": 2392974,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Post-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-coptic.spack",
+    "file": "anc-coptic.spack",
+    "manifest": {
+      "attribution": "Coptic Scriptorium (Caroline T. Schroeder, Amir Zeldes et al.)",
+      "code": "COPTIC",
+      "has_morphology": true,
+      "id": "anc-coptic",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "cop",
+      "license": "CC BY 4.0",
+      "source_url": "https://github.com/CopticScriptorium/corpora",
+      "title": "Coptic Scriptorium (Apophthegmata, Acts of Pilate, Besa)"
+    },
+    "size": 67191,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Second Temple & Papyri",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-dss-heb.spack",
+    "file": "anc-dss-heb.spack",
+    "manifest": {
+      "attribution": "ETCBC Dead Sea Scrolls (Martin Abegg / Martijn Naaijer / Dirk Roorda) & ETCBC Extra-Biblical Hebrew",
+      "code": "DSS-QUMRAN",
+      "has_morphology": true,
+      "id": "anc-dss-heb",
+      "is_rtl": true,
+      "kind": "AncientCorpus",
+      "language": "heb",
+      "license": "CC BY-NC 4.0 / MIT",
+      "source_url": "https://github.com/ETCBC/dss",
+      "title": "Dead Sea Scrolls & Extra-Biblical Hebrew (ETCBC)"
+    },
+    "size": 314003,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Second Temple & Papyri",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-epigraphy-iip.spack",
+    "file": "anc-epigraphy-iip.spack",
+    "manifest": {
+      "attribution": "Inscriptions of Israel/Palestine (Michael Satlow / Brown University Library)",
+      "code": "EPIGRAPHY-IIP",
+      "has_morphology": true,
+      "id": "anc-epigraphy-iip",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "grc",
+      "license": "CC BY-NC 4.0",
+      "source_url": "https://github.com/Brown-University-Library/iip-texts",
+      "title": "Inscriptions of Israel/Palestine (Greek, Hebrew & Aramaic Epigraphy)"
+    },
+    "size": 68027,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Second Temple & Papyri",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-papyri-grc.spack",
+    "file": "anc-papyri-grc.spack",
+    "manifest": {
+      "attribution": "Duke Databank of Documentary Papyri (papyri.info) & Alek Keersmaekers (duke-nlp)",
+      "code": "PAPYRI-GRC",
+      "has_morphology": true,
+      "id": "anc-papyri-grc",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "grc",
+      "license": "CC BY 3.0",
+      "source_url": "https://github.com/alekkeersmaekers/duke-nlp",
+      "title": "Greek Documentary Papyri (DDbDP / duke-nlp)"
+    },
+    "size": 1922128,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Post-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-rabbinic-heb.spack",
+    "file": "anc-rabbinic-heb.spack",
+    "manifest": {
+      "attribution": "Sefaria Open Text Library (Mishnah & Targum Onkelos)",
+      "code": "RABBINIC",
+      "has_morphology": true,
+      "id": "anc-rabbinic-heb",
+      "is_rtl": true,
+      "kind": "AncientCorpus",
+      "language": "heb",
+      "license": "Public Domain / CC0 / CC BY-NC",
+      "source_url": "https://github.com/Sefaria/Sefaria-Export",
+      "title": "Rabbinic Mishnah & Targum Onkelos (Sefaria Open Texts)"
+    },
+    "size": 356953,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Second Temple & Papyri",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-second-temple-grc.spack",
+    "file": "anc-second-temple-grc.spack",
+    "manifest": {
+      "attribution": "GLAUx Corpus (Alek Keersmaekers, KU Leuven) — Philo, Josephus, LXX Deuterocanon, Epictetus, Polybius",
+      "code": "GLAUX-2T",
+      "has_morphology": true,
+      "id": "anc-second-temple-grc",
+      "is_rtl": false,
+      "kind": "AncientCorpus",
+      "language": "grc",
+      "license": "CC BY-SA 4.0 / CC BY-NC",
+      "source_url": "https://github.com/alekkeersmaekers/glaux",
+      "title": "Second Temple & Hellenistic Greek (Philo, Josephus, Deuterocanon, Epictetus)"
+    },
+    "size": 3539774,
+    "tier": "optional"
+  },
+  {
+    "epoch": "Post-Biblical",
+    "fallback_url": "https://github.com/ryderwishart/scriptureworks/releases/download/ancient-packs-v1/anc-syriac.spack",
+    "file": "anc-syriac.spack",
+    "manifest": {
+      "attribution": "ETCBC Syriac NT (George A. Kiraz / SEDRA / Dirk Roorda) & ETCBC Peshitta OT",
+      "code": "SYRIAC",
+      "has_morphology": true,
+      "id": "anc-syriac",
+      "is_rtl": true,
+      "kind": "AncientCorpus",
+      "language": "syr",
+      "license": "MIT / CC BY-NC",
+      "source_url": "https://github.com/ETCBC/syrnt",
+      "title": "Classical Syriac Peshitta NT & OT (ETCBC / SEDRA)"
+    },
+    "size": 583296,
+    "tier": "optional"
   }
 ]

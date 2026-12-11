@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use scriptureworks_core::analysis::{CorpusLexicalProfile, TokenAnalysis};
 use scriptureworks_core::thematic::{
-    DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo, SemanticNeighborhoodGraph,
-    SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
+    AncientPassageView, DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo,
+    SemanticNeighborhoodGraph, SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
 };
 use scriptureworks_core::autocomplete::AutocompleteResponse;
 use scriptureworks_core::canon::VerseId;
@@ -49,11 +49,17 @@ impl AppState {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct PackIndexEntry {
     file: String,
     #[serde(default)]
     tier: Option<String>,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    epoch: Option<String>,
+    #[serde(default)]
+    fallback_url: Option<String>,
     manifest: PackManifest,
 }
 
@@ -1181,6 +1187,114 @@ async fn engine_analyze_itf(
 }
 
 #[tauri::command]
+async fn engine_list_optional_packs(app: AppHandle) -> Result<Vec<PackIndexEntry>, String> {
+    let packs_dir = resolve_packs_dir(&app)?;
+    let ota_packs_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
+    let index = load_merged_pack_index(&packs_dir, ota_packs_dir.as_deref())?;
+    Ok(index
+        .into_iter()
+        .filter(|e| e.tier.as_deref() == Some("optional"))
+        .collect())
+}
+
+#[tauri::command]
+async fn engine_list_ancient_packs(state: State<'_, AppState>) -> Result<Vec<PackManifest>, String> {
+    let eng = state.engine.read().map_err(|_| "Engine lock poisoned".to_string())?;
+    Ok(eng.list_ancient_packs())
+}
+
+#[tauri::command]
+async fn engine_load_optional_pack(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    code_or_file: String,
+) -> Result<Vec<PackManifest>, String> {
+    let packs_dir = resolve_packs_dir(&app)?;
+    let ota_packs_dir = app
+        .try_state::<Arc<UpdaterRuntime>>()
+        .map(|rt| rt.active_packs_overlay_dir());
+    let index = load_merged_pack_index(&packs_dir, ota_packs_dir.as_deref())?;
+    let entry = index
+        .into_iter()
+        .find(|e| {
+            e.file.eq_ignore_ascii_case(&code_or_file)
+                || e.manifest.code.eq_ignore_ascii_case(&code_or_file)
+        })
+        .ok_or_else(|| format!("Optional pack not found in index: {code_or_file}"))?;
+
+    let local_path = resolve_pack_file(&packs_dir, ota_packs_dir.as_deref(), &entry.file);
+    let raw_bytes = if local_path.is_file() {
+        decode_spack_file(&local_path)?
+    } else {
+        let client = reqwest::Client::builder()
+            .user_agent("ScriptureWorks-Desktop/1.0")
+            .build()
+            .map_err(|e| format!("HTTP client error: {e}"))?;
+        let primary_url = format!("https://scriptureworks.app/packs/{}", entry.file);
+        let mut resp = client.get(&primary_url).send().await;
+        let ok_primary = resp.as_ref().map(|r| r.status().is_success()).unwrap_or(false);
+        if !ok_primary {
+            if let Some(ref fb) = entry.fallback_url {
+                resp = client.get(fb).send().await;
+            }
+        }
+        let res = resp.map_err(|e| format!("Failed downloading {}: {e}", entry.file))?;
+        if !res.status().is_success() {
+            return Err(format!("HTTP {} downloading {}", res.status(), entry.file));
+        }
+        let downloaded = res
+            .bytes()
+            .await
+            .map_err(|e| format!("Failed reading download body: {e}"))?;
+
+        let cache_dir = ota_packs_dir.unwrap_or_else(|| {
+            app.path()
+                .app_data_dir()
+                .unwrap_or_else(|_| packs_dir.clone())
+                .join("ota")
+                .join("packs")
+        });
+        let _ = fs::create_dir_all(&cache_dir);
+        let cache_path = cache_dir.join(&entry.file);
+        let _ = fs::write(&cache_path, &downloaded);
+
+        if downloaded.len() >= 4 && &downloaded[0..4] == b"SPK1" {
+            downloaded.to_vec()
+        } else {
+            zstd::stream::decode_all(downloaded.as_ref())
+                .map_err(|e| format!("zstd decode error for {}: {e}", entry.file))?
+        }
+    };
+
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut eng = eng_arc.write().map_err(|_| "Engine write lock poisoned".to_string())?;
+        eng.load_pack_bytes(&raw_bytes)
+            .map_err(|e| format!("Failed loading {}: {e}", entry.file))?;
+        Ok(eng.list_ancient_packs())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn engine_get_ancient_passage(
+    state: State<'_, AppState>,
+    corpus_code: String,
+    passage_id: u32,
+) -> Result<Option<AncientPassageView>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        Ok(eng.get_ancient_passage(&corpus_code, passage_id))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn engine_semantic_neighborhood(
     state: State<'_, AppState>,
     version_code: String,
@@ -1506,6 +1620,10 @@ pub fn run() {
             engine_thematic_graph,
             engine_search_thematic_subgraph,
             engine_analyze_itf,
+            engine_list_optional_packs,
+            engine_list_ancient_packs,
+            engine_load_optional_pack,
+            engine_get_ancient_passage,
             engine_semantic_neighborhood,
             engine_lemma_gloss_batch,
             vault_get_dir,

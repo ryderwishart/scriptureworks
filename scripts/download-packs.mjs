@@ -124,7 +124,16 @@ async function main() {
     const url = `${opts.baseUrl}/${encodeURIComponent(file)}`;
     const partPath = `${targetPath}.part`;
     console.log(`[download] ${file} (${((expectedSize || 0) / 1024 / 1024).toFixed(2)} MB)...`);
-    await downloadFile(url, partPath, expectedSize);
+    try {
+      await downloadFile(url, partPath, expectedSize);
+    } catch (primaryErr) {
+      if (entry.fallback_url) {
+        console.log(`[fallback] ${file} -> ${entry.fallback_url}`);
+        await downloadFile(entry.fallback_url, partPath, expectedSize);
+      } else {
+        throw primaryErr;
+      }
+    }
     if (fs.existsSync(targetPath)) {
       fs.rmSync(targetPath, { force: true });
     }

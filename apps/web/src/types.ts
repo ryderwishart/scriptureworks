@@ -2,7 +2,7 @@ export interface PackManifest {
   id: string;
   code: string;
   title: string;
-  kind: 'BibleText' | 'Lexicon' | 'CrossRefs' | 'Commentary' | 'Entities' | 'Syntax' | 'Collation';
+  kind: 'BibleText' | 'Lexicon' | 'CrossRefs' | 'Commentary' | 'Entities' | 'Syntax' | 'Collation' | 'AncientCorpus';
   language: string;
   is_rtl: boolean;
   has_morphology: boolean;
@@ -13,8 +13,10 @@ export interface PackManifest {
 
 export interface PackIndexEntry {
   file: string;
-  tier?: 'core' | 'background';
+  tier?: 'core' | 'background' | 'optional';
   size: number;
+  epoch?: string;
+  fallback_url?: string;
   manifest: PackManifest;
 }
 
@@ -812,6 +814,7 @@ export interface SubgraphSearchResult {
 export interface ItfQuery {
   version_code: string;
   corpus_codes?: string[];
+  ancient_corpus_codes?: string[];
   nodes: SubgraphQueryNode[];
   edges: SubgraphQueryEdge[];
   anchor_verse_ids: number[];
@@ -889,6 +892,39 @@ export interface ItfWitness {
   missing_operators: OperatorToken[];
   syntactic_edge_matches: number;
   total_query_edges: number;
+  is_extra_biblical?: boolean;
+  epoch?: string;
+  work_title?: string;
+  genre?: string;
+  date_label?: string;
+  language?: string;
+  passage_id?: number | null;
+}
+
+export interface CorpusTokenView {
+  surface: string;
+  lemma: string;
+  gloss: string;
+  morph: string;
+  deprel: string;
+}
+
+export interface AncientPassageView {
+  corpus_code: string;
+  corpus_label: string;
+  license: string;
+  attribution: string;
+  source_url: string;
+  language: string;
+  is_rtl: boolean;
+  epoch: string;
+  reference: string;
+  work_title: string;
+  stratum: string;
+  genre: string;
+  date_label: string;
+  text: string;
+  tokens: CorpusTokenView[];
 }
 
 export interface ItfCorpusCount {

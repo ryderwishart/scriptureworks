@@ -7,8 +7,8 @@ use crate::morph::{
     POS_ADJ, POS_ADV, POS_CONJ, POS_DET, POS_INTERJ, POS_NOUN, POS_NUM, POS_PART, POS_PREP,
     POS_PRON, POS_SUFFIX, POS_VERB,
 };
-use crate::normalize::normalize_for_search;
-use crate::pack::{SyntaxNode, SyntaxPack, TextPack, VerseSyntax};
+use crate::normalize::{extract_gloss_keywords, normalize_for_search};
+use crate::pack::{CorpusPack, CorpusTokenView, SyntaxNode, SyntaxPack, TextPack, VerseSyntax};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. Out-of-the-Box Lightweight Corpus Distributional Similarity Model
@@ -2872,6 +2872,7 @@ mod tests {
         let query = ItfQuery {
             version_code: "N1904".into(),
             corpus_codes: vec!["LXX".into(), "N1904".into()],
+            ancient_corpus_codes: vec![],
             nodes: vec![
                 SubgraphQueryNode {
                     norm_lemma: "θεοσ".into(),
@@ -2932,7 +2933,7 @@ mod tests {
             max_witnesses: 40,
         };
 
-        let analysis = compute_itf_analysis(&[&lxx, &nt], None, &query);
+        let analysis = compute_itf_analysis(&[&lxx, &nt], &[], None, &query);
         assert_eq!(analysis.total_witnesses, 4);
         assert_eq!(analysis.corpus_breakdown.len(), 2);
         assert!(analysis.corpus_breakdown.iter().any(|c| c.corpus_code == "LXX" && c.count == 2));
@@ -2952,6 +2953,198 @@ mod tests {
         assert!(analysis.mean_edges[0].stability > 0.99);
         assert_eq!(analysis.mean_edges[0].negated_count, 1);
     }
+
+    #[test]
+    fn test_itf_analysis_sweeps_ancient_same_and_cross_lingual_corpora() {
+        use crate::pack::{CorpusPackData, CorpusPassageSpan, StringInterner};
+
+        fn build_ancient(
+            code: &str,
+            lang: &str,
+            epoch: &str,
+            passages_spec: Vec<(&str, &str, &str, u8, i16, i16, &str, Vec<(&str, &str, &str, i16, &str)>)>,
+        ) -> CorpusPack {
+            let mut intern = StringInterner::default();
+            let mut passages = Vec::new();
+            let mut surface_ids = Vec::new();
+            let mut lemma_ids = Vec::new();
+            let mut norm_lemma_ids = Vec::new();
+            let mut gloss_ids = Vec::new();
+            let mut morph_code_ids = Vec::new();
+            let mut head_deltas = Vec::new();
+            let mut deprel_ids = Vec::new();
+            let mut token_passage_idx = Vec::new();
+
+            for (pidx, (reference, work, stratum, stratum_order, dmin, dmax, genre, toks)) in
+                passages_spec.into_iter().enumerate()
+            {
+                let start = surface_ids.len() as u32;
+                let tlen = toks.len() as u16;
+                for (surf, lem, gl, hd, dep) in toks {
+                    surface_ids.push(intern.intern(surf));
+                    lemma_ids.push(intern.intern(lem));
+                    let nl = normalize_for_search(lang, lem);
+                    norm_lemma_ids.push(intern.intern(&nl));
+                    gloss_ids.push(intern.intern(gl));
+                    morph_code_ids.push(0);
+                    head_deltas.push(hd);
+                    deprel_ids.push(intern.intern(dep));
+                    token_passage_idx.push(pidx as u32);
+                }
+                passages.push(CorpusPassageSpan {
+                    passage_id: pidx as u32,
+                    ref_id: intern.intern(reference),
+                    work_id: intern.intern(work),
+                    stratum_id: intern.intern(stratum),
+                    stratum_order,
+                    date_min: dmin,
+                    date_max: dmax,
+                    genre_id: intern.intern(genre),
+                    token_start: start,
+                    token_len: tlen,
+                });
+            }
+
+            CorpusPack::from_data(CorpusPackData {
+                manifest: PackManifest {
+                    id: code.to_lowercase(),
+                    code: code.to_string(),
+                    title: code.to_string(),
+                    kind: PackKind::AncientCorpus,
+                    language: lang.to_string(),
+                    is_rtl: lang == "heb",
+                    has_morphology: true,
+                    license: "CC BY 4.0".into(),
+                    attribution: "".into(),
+                    source_url: "".into(),
+                },
+                epoch: epoch.to_string(),
+                strings: intern.strings,
+                passages,
+                surface_ids,
+                lemma_ids,
+                norm_lemma_ids,
+                gloss_ids,
+                morph_code_ids,
+                head_deltas,
+                deprel_ids,
+                token_passage_idx,
+            })
+        }
+
+        // Same-language Greek papyrus with dependency head_deltas (θεός -> ὁράω <- φῶς)
+        let papyri = build_ancient(
+            "PAPYRI-GRC",
+            "grc",
+            "Second Temple & Papyri",
+            vec![(
+                "P.Oxy.1.1",
+                "Oxyrhynchus Petition",
+                "Documentary Papyri",
+                5,
+                100,
+                150,
+                "Petition",
+                vec![
+                    ("θεός", "θεός", "God", 1, "SBJ"),
+                    ("ὁρᾷ", "ὁράω", "see", 0, "PRED"),
+                    ("φῶς", "φῶς", "light", -1, "OBJ"),
+                ],
+            )],
+        );
+
+        // Cross-lingual Hebrew/Qumran passage bridged via gloss keywords ("God", "light")
+        let dss = build_ancient(
+            "DSS-QUMRAN",
+            "heb",
+            "Second Temple & Papyri",
+            vec![(
+                "1QS 3:13",
+                "Rule of the Community",
+                "Dead Sea Scrolls (Qumran)",
+                4,
+                -150,
+                -50,
+                "Sectarian Rule",
+                vec![
+                    ("אל", "אל", "God", 0, ""),
+                    ("וראה", "ראה", "see", 0, ""),
+                    ("אור", "אור", "light", 0, ""),
+                ],
+            )],
+        );
+
+        let query = ItfQuery {
+            version_code: "N1904".into(),
+            corpus_codes: vec![],
+            ancient_corpus_codes: vec!["PAPYRI-GRC".into(), "DSS-QUMRAN".into()],
+            nodes: vec![
+                SubgraphQueryNode {
+                    norm_lemma: "θεοσ".into(),
+                    lemma: "θεός".into(),
+                    gloss: "God".into(),
+                    kind: "participant".into(),
+                    is_function_word: false,
+                    similar_terms: vec![],
+                },
+                SubgraphQueryNode {
+                    norm_lemma: "οραω".into(),
+                    lemma: "ὁράω".into(),
+                    gloss: "see".into(),
+                    kind: "process".into(),
+                    is_function_word: false,
+                    similar_terms: vec![],
+                },
+                SubgraphQueryNode {
+                    norm_lemma: "φωσ".into(),
+                    lemma: "φῶς".into(),
+                    gloss: "light".into(),
+                    kind: "participant".into(),
+                    is_function_word: false,
+                    similar_terms: vec![],
+                },
+            ],
+            edges: vec![
+                SubgraphQueryEdge {
+                    source_norm: "θεοσ".into(),
+                    target_norm: "οραω".into(),
+                    relation: "Actor".into(),
+                    role_code: "s".into(),
+                    negated: false,
+                },
+                SubgraphQueryEdge {
+                    source_norm: "οραω".into(),
+                    target_norm: "φωσ".into(),
+                    relation: "Goal".into(),
+                    role_code: "o".into(),
+                    negated: false,
+                },
+            ],
+            anchor_verse_ids: vec![],
+            include_similar: true,
+            max_witnesses: 40,
+        };
+
+        let analysis = compute_itf_analysis(&[], &[&papyri, &dss], None, &query);
+        assert_eq!(analysis.total_witnesses, 2);
+        let pap = analysis
+            .witnesses
+            .iter()
+            .find(|w| w.corpus_code == "PAPYRI-GRC")
+            .expect("papyrus witness");
+        assert!(pap.is_extra_biblical);
+        assert_eq!(pap.syntactic_edge_matches, 2);
+        assert_eq!(pap.date_label, "AD 100–150");
+
+        let qum = analysis
+            .witnesses
+            .iter()
+            .find(|w| w.corpus_code == "DSS-QUMRAN")
+            .expect("qumran witness");
+        assert!(qum.is_extra_biblical);
+        assert_eq!(qum.slots[0].match_kind, "cross_lingual");
+        assert_eq!(qum.date_label, "150–50 BC");
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2963,6 +3156,8 @@ pub struct ItfQuery {
     pub version_code: String,
     #[serde(default)]
     pub corpus_codes: Vec<String>,
+    #[serde(default)]
+    pub ancient_corpus_codes: Vec<String>,
     pub nodes: Vec<SubgraphQueryNode>,
     #[serde(default)]
     pub edges: Vec<SubgraphQueryEdge>,
@@ -2972,6 +3167,25 @@ pub struct ItfQuery {
     pub include_similar: bool,
     #[serde(default = "default_itf_max")]
     pub max_witnesses: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AncientPassageView {
+    pub corpus_code: String,
+    pub corpus_label: String,
+    pub license: String,
+    pub attribution: String,
+    pub source_url: String,
+    pub language: String,
+    pub is_rtl: bool,
+    pub epoch: String,
+    pub reference: String,
+    pub work_title: String,
+    pub stratum: String,
+    pub genre: String,
+    pub date_label: String,
+    pub text: String,
+    pub tokens: Vec<CorpusTokenView>,
 }
 
 fn default_itf_max() -> usize {
@@ -3053,6 +3267,20 @@ pub struct ItfWitness {
     pub missing_operators: Vec<OperatorToken>,
     pub syntactic_edge_matches: u32,
     pub total_query_edges: u32,
+    #[serde(default)]
+    pub is_extra_biblical: bool,
+    #[serde(default)]
+    pub epoch: String,
+    #[serde(default)]
+    pub work_title: String,
+    #[serde(default)]
+    pub genre: String,
+    #[serde(default)]
+    pub date_label: String,
+    #[serde(default)]
+    pub language: String,
+    #[serde(default)]
+    pub passage_id: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3097,34 +3325,139 @@ fn corpus_display_label(code: &str) -> &'static str {
         "N1904" => "Greek NT (N1904)",
         "SRGNT" => "Greek NT (SRGNT)",
         "WLC" => "Hebrew Bible (WLC)",
+        "ANE-SEMITIC" => "Pre-Biblical ANE",
+        "CLASSICAL-GRC" => "Classical Greek",
+        "GLAUX-2T" => "Second Temple Greek",
+        "PAPYRI-GRC" => "Greek Documentary Papyri",
+        "DSS-QUMRAN" => "Dead Sea Scrolls",
+        "EPIGRAPHY-IIP" => "Levantine Epigraphy (IIP)",
+        "PATRISTIC-GRC" => "Apostolic Fathers & Patristics",
+        "SYRIAC" => "Classical Syriac",
+        "COPTIC" => "Coptic Scriptorium",
+        "RABBINIC" => "Mishnah & Targums",
         _ => "Original Corpus",
+    }
+}
+
+pub fn format_date_range(date_min: i16, date_max: i16) -> String {
+    if date_min == 0 && date_max == 0 {
+        return String::new();
+    }
+    let fmt_year = |y: i16| -> String {
+        if y < 0 {
+            format!("{} BC", -y)
+        } else {
+            format!("AD {}", y)
+        }
+    };
+    if date_min == date_max {
+        fmt_year(date_min)
+    } else if date_min < 0 && date_max < 0 {
+        format!("{}–{} BC", -date_min, -date_max)
+    } else if date_min > 0 && date_max > 0 {
+        format!("AD {}–{}", date_min, date_max)
+    } else {
+        format!("{}–{}", fmt_year(date_min), fmt_year(date_max))
     }
 }
 
 fn classify_stratum(corpus_code: &str, book_id: u8) -> (&'static str, u8) {
     match corpus_code.to_ascii_uppercase().as_str() {
         "LXX" => match book_id {
-            1..=5 => ("LXX · Torah", 1),
+            1..=5 => ("LXX · Torah", 2),
             6..=17 => ("LXX · History", 2),
             18..=22 => ("LXX · Wisdom & Psalms", 3),
-            23..=39 => ("LXX · Prophets", 4),
-            _ => ("LXX · Other", 4),
+            23..=39 => ("LXX · Prophets", 3),
+            _ => ("LXX · Other", 3),
         },
         "WLC" => match book_id {
-            1..=5 => ("Torah", 1),
-            6..=12 => ("Former Prophets", 2),
+            1..=5 => ("Torah", 2),
+            6..=12 => ("Former Prophets", 3),
             23..=39 => ("Latter Prophets", 3),
-            13..=22 => ("Writings", 4),
-            _ => ("Hebrew Bible", 4),
+            13..=22 => ("Writings", 3),
+            _ => ("Hebrew Bible", 3),
         },
         "N1904" | "SRGNT" => match book_id {
-            40..=44 => ("Gospels & Acts", 5),
-            45..=57 => ("Pauline", 6),
-            58..=66 => ("General & Rev", 7),
-            _ => ("Greek NT", 6),
+            40..=44 => ("Gospels & Acts", 6),
+            45..=57 => ("Pauline", 7),
+            58..=66 => ("General & Rev", 8),
+            _ => ("Greek NT", 7),
         },
         _ => ("Corpus", 8),
     }
+}
+
+fn scan_ancient_passage_lemmas_and_ops(
+    ap: &CorpusPack,
+    pidx: usize,
+) -> (
+    HashMap<String, (String, String, String, Vec<u32>)>,
+    Vec<(String, String, String, String, u32)>,
+    HashMap<String, OperatorToken>,
+    bool,
+) {
+    let mut lemmas: HashMap<String, (String, String, String, Vec<u32>)> = HashMap::new();
+    let mut cross_tokens: Vec<(String, String, String, String, u32)> = Vec::new();
+    let mut ops: HashMap<String, OperatorToken> = HashMap::new();
+    let mut negated = false;
+    let lang = ap.data.manifest.language.as_str();
+
+    let Some(span) = ap.data.passages.get(pidx) else {
+        return (lemmas, cross_tokens, ops, negated);
+    };
+    let end = (span.token_start as usize + span.token_len as usize).min(ap.data.surface_ids.len());
+    for (offset, tid) in ((span.token_start as usize)..end).enumerate() {
+        let nlid = ap.data.norm_lemma_ids[tid];
+        let norm = if nlid != 0 {
+            ap.s(nlid).to_string()
+        } else {
+            String::new()
+        };
+        let lemma_raw = ap.s(ap.data.lemma_ids[tid]);
+        let lemma = if lemma_raw.is_empty() {
+            norm.clone()
+        } else {
+            lemma_raw.to_string()
+        };
+        let surface_raw = ap.s(ap.data.surface_ids[tid]);
+        let surface = if surface_raw.is_empty() {
+            lemma.clone()
+        } else {
+            surface_raw.to_string()
+        };
+        let gloss = clean_gloss(ap.s(ap.data.gloss_ids[tid]));
+
+        if !norm.is_empty() {
+            let entry = lemmas
+                .entry(norm.clone())
+                .or_insert_with(|| (lemma.clone(), surface.clone(), gloss.clone(), Vec::new()));
+            entry.3.push(offset as u32);
+            if entry.2.is_empty() && !gloss.is_empty() {
+                entry.2 = gloss.clone();
+            }
+        }
+        if !gloss.is_empty() {
+            cross_tokens.push((norm.clone(), lemma.clone(), surface, gloss.clone(), offset as u32));
+        }
+
+        let is_neg = is_negative_lemma(&norm, &gloss)
+            || matches!(norm.as_str(), "ܠܐ" | "ⲛ" | "ⲙⲡⲉ" | "ⲁⲛ");
+        if is_neg {
+            negated = true;
+        }
+        if !norm.is_empty() {
+            if let Some(cat) = is_salient_operator(lang, &norm) {
+                ops.entry(norm.clone()).or_insert_with(|| OperatorToken {
+                    norm_lemma: norm,
+                    lemma,
+                    gloss,
+                    category: cat.to_string(),
+                    is_negation: is_neg,
+                });
+            }
+        }
+    }
+    (lemmas, cross_tokens, ops, negated)
 }
 
 fn scan_verse_lemmas_surfaces_and_ops(
@@ -3192,10 +3525,11 @@ fn scan_verse_lemmas_surfaces_and_ops(
 
 pub fn compute_itf_analysis(
     packs: &[&TextPack],
+    ancient_packs: &[&CorpusPack],
     syntax: Option<&SyntaxPack>,
     query: &ItfQuery,
 ) -> ItfAnalysis {
-    let max_witnesses = query.max_witnesses.clamp(12, 160);
+    let max_witnesses = query.max_witnesses.clamp(12, 180);
     let anchor_version = if query.version_code.is_empty() {
         packs
             .first()
@@ -3208,12 +3542,15 @@ pub fn compute_itf_analysis(
         .first()
         .map(|p| p.data.manifest.language.clone())
         .unwrap_or_else(|| "grc".to_string());
-    let corpora_searched: Vec<String> = packs
+    let mut corpora_searched: Vec<String> = packs
         .iter()
         .map(|p| p.data.manifest.code.clone())
         .collect();
+    for ap in ancient_packs {
+        corpora_searched.push(ap.data.manifest.code.clone());
+    }
 
-    if query.nodes.is_empty() || packs.is_empty() {
+    if query.nodes.is_empty() || (packs.is_empty() && ancient_packs.is_empty()) {
         return ItfAnalysis {
             anchor_version,
             language,
@@ -3677,6 +4014,13 @@ pub fn compute_itf_analysis(
                     missing_operators,
                     syntactic_edge_matches,
                     total_query_edges: resolved_edges.len() as u32,
+                    is_extra_biblical: false,
+                    epoch: "Biblical".to_string(),
+                    work_title: String::new(),
+                    genre: String::new(),
+                    date_label: String::new(),
+                    language: pack_lang.to_string(),
+                    passage_id: None,
                 },
                 matched_edge_indices,
             ));
@@ -3696,6 +4040,433 @@ pub fn compute_itf_analysis(
                 .then_with(|| b.syntactic_edge_matches.cmp(&a.syntactic_edge_matches))
                 .then_with(|| b.similarity_score.total_cmp(&a.similarity_score))
                 .then_with(|| a.verse_id.cmp(&b.verse_id))
+        });
+        pack_hits.truncate(per_pack_cap);
+        per_pack_witnesses.push(pack_hits);
+    }
+
+    // Sweep extra-biblical AncientCorpus packs (same-language lemmas/deps + cross-lingual gloss bridge)
+    for &ap in ancient_packs {
+        let pack_lang = ap.data.manifest.language.as_str();
+        let corpus_code = ap.data.manifest.code.clone();
+        let corpus_label = if ap.data.manifest.title.is_empty() {
+            corpus_display_label(&corpus_code).to_string()
+        } else {
+            ap.data.manifest.title.clone()
+        };
+        let same_language = pack_lang == language
+            || (language == "heb" && (pack_lang == "heb" || pack_lang == "arc"))
+            || (language == "grc" && pack_lang == "grc");
+
+        struct AncientSlotIndex {
+            query_norm: String,
+            query_lemma: String,
+            gloss_kws: Vec<String>,
+            exact_bm: RoaringBitmap,
+            expanded_bm: RoaringBitmap,
+            substitutes: Vec<SubgraphSimilarTerm>,
+        }
+
+        let mut slots: Vec<AncientSlotIndex> = Vec::with_capacity(k);
+        for qn in &query.nodes {
+            let norm_clean = {
+                let n = normalize_for_search(pack_lang, &qn.norm_lemma);
+                if n.is_empty() {
+                    qn.norm_lemma.clone()
+                } else {
+                    n
+                }
+            };
+            let gloss_kws = extract_gloss_keywords(&qn.gloss);
+
+            if same_language {
+                let exact_bm = ap
+                    .str_to_id
+                    .get(&norm_clean)
+                    .and_then(|nlid| ap.lemma_passages.get(nlid))
+                    .cloned()
+                    .unwrap_or_default();
+
+                let mut subs_map: HashMap<String, SubgraphSimilarTerm> = HashMap::new();
+                if query.include_similar && !qn.is_function_word {
+                    for s in &qn.similar_terms {
+                        let sn = normalize_for_search(pack_lang, &s.norm_lemma);
+                        if sn.is_empty() || sn == norm_clean {
+                            continue;
+                        }
+                        let entry = subs_map.entry(sn.clone()).or_insert_with(|| SubgraphSimilarTerm {
+                            norm_lemma: sn,
+                            lemma: s.lemma.clone(),
+                            relation: s.relation.clone(),
+                            similarity: s.similarity,
+                        });
+                        if s.similarity > entry.similarity {
+                            entry.similarity = s.similarity;
+                        }
+                    }
+                    // Also enrich from the first loaded TextPack distributional model if available
+                    if let Some(ref_pack) = packs.first() {
+                        if let Some(sample_tid) = ref_pack
+                            .str_to_id
+                            .get(&norm_clean)
+                            .and_then(|nlid| ref_pack.lemma_tokens.get(nlid))
+                            .and_then(|tids| tids.first().copied())
+                        {
+                            if let Some(dn) = compute_distributional_neighbors(ref_pack, sample_tid, 10) {
+                                for nb in dn.neighbors.into_iter().take(6) {
+                                    if nb.cosine < 0.28 || nb.norm_lemma == norm_clean {
+                                        continue;
+                                    }
+                                    subs_map.entry(nb.norm_lemma.clone()).or_insert_with(|| {
+                                        SubgraphSimilarTerm {
+                                            norm_lemma: nb.norm_lemma,
+                                            lemma: nb.lemma,
+                                            relation: "similar".to_string(),
+                                            similarity: nb.cosine,
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+
+                let mut substitutes: Vec<SubgraphSimilarTerm> = subs_map.into_values().collect();
+                substitutes.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+                substitutes.truncate(12);
+
+                let mut expanded_bm = exact_bm.clone();
+                for sub in &substitutes {
+                    if let Some(nlid) = ap.str_to_id.get(&sub.norm_lemma) {
+                        if let Some(bm) = ap.lemma_passages.get(nlid) {
+                            expanded_bm |= bm;
+                        }
+                    }
+                }
+                slots.push(AncientSlotIndex {
+                    query_norm: norm_clean,
+                    query_lemma: qn.lemma.clone(),
+                    gloss_kws,
+                    exact_bm,
+                    expanded_bm,
+                    substitutes,
+                });
+            } else {
+                // Cross-lingual mode via English gloss keyword inverted index
+                let mut expanded_bm = RoaringBitmap::new();
+                for kw in &gloss_kws {
+                    if let Some(bm) = ap.gloss_passages.get(kw) {
+                        expanded_bm |= bm;
+                    }
+                }
+                slots.push(AncientSlotIndex {
+                    query_norm: norm_clean,
+                    query_lemma: qn.lemma.clone(),
+                    gloss_kws,
+                    exact_bm: RoaringBitmap::new(),
+                    expanded_bm,
+                    substitutes: Vec::new(),
+                });
+            }
+        }
+
+        let mut exact_bm = slots[0].exact_bm.clone();
+        let mut expanded_bm = slots[0].expanded_bm.clone();
+        for s in slots.iter().skip(1) {
+            exact_bm &= &s.exact_bm;
+            expanded_bm &= &s.expanded_bm;
+        }
+
+        let mut partial_bm = RoaringBitmap::new();
+        if slots.len() >= 3 && expanded_bm.len() < 16 {
+            for skip_idx in 0..slots.len() {
+                let mut sub_bm: Option<RoaringBitmap> = None;
+                for (i, s) in slots.iter().enumerate() {
+                    if i == skip_idx {
+                        continue;
+                    }
+                    sub_bm = Some(match sub_bm {
+                        None => s.expanded_bm.clone(),
+                        Some(acc) => acc & &s.expanded_bm,
+                    });
+                }
+                if let Some(bm) = sub_bm {
+                    partial_bm |= bm;
+                }
+            }
+            partial_bm -= &expanded_bm;
+        }
+
+        let mut candidate_pidxs: Vec<u32> = Vec::new();
+        let mut seen_pidxs: HashSet<u32> = HashSet::new();
+        for pidx in exact_bm.iter().take(180) {
+            if seen_pidxs.insert(pidx) {
+                candidate_pidxs.push(pidx);
+            }
+        }
+        for pidx in expanded_bm.iter() {
+            if candidate_pidxs.len() >= 300 {
+                break;
+            }
+            if seen_pidxs.insert(pidx) {
+                candidate_pidxs.push(pidx);
+            }
+        }
+        for pidx in partial_bm.iter() {
+            if candidate_pidxs.len() >= 360 {
+                break;
+            }
+            if seen_pidxs.insert(pidx) {
+                candidate_pidxs.push(pidx);
+            }
+        }
+
+        let mut pack_hits: Vec<(ItfWitness, Vec<(usize, usize)>)> = Vec::new();
+        for pidx_u32 in candidate_pidxs {
+            let pidx = pidx_u32 as usize;
+            let Some(span) = ap.data.passages.get(pidx) else {
+                continue;
+            };
+            let (p_lemmas, cross_toks, p_ops, verse_negated) =
+                scan_ancient_passage_lemmas_and_ops(ap, pidx);
+
+            let mut witness_slots: Vec<ItfWitnessSlot> = Vec::with_capacity(k);
+            let mut matched_offsets: Vec<Option<Vec<u32>>> = vec![None; k];
+            let mut present_count = 0usize;
+            let mut exact_slots = 0usize;
+            let mut sim_sum = 0.0f32;
+
+            for (slot_idx, slot) in slots.iter().enumerate() {
+                if same_language {
+                    if let Some((ml, ms, mg, offs)) = p_lemmas.get(&slot.query_norm) {
+                        present_count += 1;
+                        exact_slots += 1;
+                        sim_sum += 1.0;
+                        matched_offsets[slot_idx] = Some(offs.clone());
+                        witness_slots.push(ItfWitnessSlot {
+                            slot_index: slot_idx,
+                            query_norm: slot.query_norm.clone(),
+                            query_lemma: slot.query_lemma.clone(),
+                            matched_norm: slot.query_norm.clone(),
+                            matched_lemma: ml.clone(),
+                            matched_surface: ms.clone(),
+                            matched_gloss: mg.clone(),
+                            match_kind: "exact".to_string(),
+                            similarity: 1.0,
+                            present: true,
+                        });
+                    } else {
+                        let mut best: Option<(&SubgraphSimilarTerm, &String, &String, &String, &Vec<u32>)> =
+                            None;
+                        for sub in &slot.substitutes {
+                            if let Some((ml, ms, mg, offs)) = p_lemmas.get(&sub.norm_lemma) {
+                                best = Some((sub, ml, ms, mg, offs));
+                                break;
+                            }
+                        }
+                        if let Some((sub, ml, ms, mg, offs)) = best {
+                            present_count += 1;
+                            sim_sum += sub.similarity;
+                            matched_offsets[slot_idx] = Some(offs.clone());
+                            witness_slots.push(ItfWitnessSlot {
+                                slot_index: slot_idx,
+                                query_norm: slot.query_norm.clone(),
+                                query_lemma: slot.query_lemma.clone(),
+                                matched_norm: sub.norm_lemma.clone(),
+                                matched_lemma: ml.clone(),
+                                matched_surface: ms.clone(),
+                                matched_gloss: mg.clone(),
+                                match_kind: sub.relation.clone(),
+                                similarity: sub.similarity,
+                                present: true,
+                            });
+                        } else {
+                            witness_slots.push(ItfWitnessSlot {
+                                slot_index: slot_idx,
+                                query_norm: slot.query_norm.clone(),
+                                query_lemma: slot.query_lemma.clone(),
+                                matched_norm: String::new(),
+                                matched_lemma: String::new(),
+                                matched_surface: String::new(),
+                                matched_gloss: String::new(),
+                                match_kind: "missing".to_string(),
+                                similarity: 0.0,
+                                present: false,
+                            });
+                        }
+                    }
+                } else {
+                    // Cross-lingual gloss keyword match
+                    let mut best_cross: Option<(&str, &str, &str, &str, u32)> = None;
+                    for (cn, cl, cs, cg, coff) in &cross_toks {
+                        let tok_kws = extract_gloss_keywords(cg);
+                        if slot.gloss_kws.iter().any(|k1| tok_kws.iter().any(|k2| k1 == k2)) {
+                            best_cross = Some((cn, cl, cs, cg, *coff));
+                            break;
+                        }
+                    }
+                    if let Some((cn, cl, cs, cg, coff)) = best_cross {
+                        present_count += 1;
+                        sim_sum += 0.72;
+                        matched_offsets[slot_idx] = Some(vec![coff]);
+                        witness_slots.push(ItfWitnessSlot {
+                            slot_index: slot_idx,
+                            query_norm: slot.query_norm.clone(),
+                            query_lemma: slot.query_lemma.clone(),
+                            matched_norm: if cn.is_empty() { cl.to_string() } else { cn.to_string() },
+                            matched_lemma: cl.to_string(),
+                            matched_surface: cs.to_string(),
+                            matched_gloss: cg.to_string(),
+                            match_kind: "cross_lingual".to_string(),
+                            similarity: 0.72,
+                            present: true,
+                        });
+                    } else {
+                        witness_slots.push(ItfWitnessSlot {
+                            slot_index: slot_idx,
+                            query_norm: slot.query_norm.clone(),
+                            query_lemma: slot.query_lemma.clone(),
+                            matched_norm: String::new(),
+                            matched_lemma: String::new(),
+                            matched_surface: String::new(),
+                            matched_gloss: String::new(),
+                            match_kind: "missing".to_string(),
+                            similarity: 0.0,
+                            present: false,
+                        });
+                    }
+                }
+            }
+
+            if present_count == 0 {
+                continue;
+            }
+            if k >= 3 && present_count + 1 < k {
+                continue;
+            }
+            if k < 3 && present_count < k {
+                continue;
+            }
+            if !same_language && present_count < 2.min(k) {
+                continue;
+            }
+
+            let match_tier = if exact_slots == k {
+                "exact"
+            } else if present_count == k {
+                "similar"
+            } else {
+                "partial"
+            };
+
+            let mut added_operators: Vec<OperatorToken> = p_ops
+                .iter()
+                .filter(|(op_norm, _)| !anchor_ops.contains_key(*op_norm))
+                .map(|(_, tok)| tok.clone())
+                .collect();
+            added_operators.sort_by(|a, b| {
+                b.is_negation
+                    .cmp(&a.is_negation)
+                    .then_with(|| a.norm_lemma.cmp(&b.norm_lemma))
+            });
+
+            let mut missing_operators: Vec<OperatorToken> = anchor_ops
+                .iter()
+                .filter(|(op_norm, _)| !p_ops.contains_key(*op_norm))
+                .map(|(_, tok)| tok.clone())
+                .collect();
+            missing_operators.sort_by(|a, b| {
+                b.is_negation
+                    .cmp(&a.is_negation)
+                    .then_with(|| a.norm_lemma.cmp(&b.norm_lemma))
+            });
+
+            // Edge verification using dependency head_deltas or <= 7-token proximity window
+            let mut matched_edge_indices: Vec<(usize, usize)> = Vec::new();
+            let mut syntactic_edge_matches = 0u32;
+            for (e_idx, re) in resolved_edges.iter().enumerate() {
+                if let (Some(oa), Some(ob)) = (
+                    matched_offsets[re.source_slot].as_ref(),
+                    matched_offsets[re.target_slot].as_ref(),
+                ) {
+                    let verified = oa.iter().any(|&x| {
+                        let tid_x = span.token_start as usize + x as usize;
+                        let hd_x = ap.data.head_deltas.get(tid_x).copied().unwrap_or(0);
+                        ob.iter().any(|&y| {
+                            let tid_y = span.token_start as usize + y as usize;
+                            let hd_y = ap.data.head_deltas.get(tid_y).copied().unwrap_or(0);
+                            let dep_linked = (hd_x != 0 && (x as i32 + hd_x as i32) == y as i32)
+                                || (hd_y != 0 && (y as i32 + hd_y as i32) == x as i32)
+                                || (hd_x != 0
+                                    && hd_y != 0
+                                    && (x as i32 + hd_x as i32) == (y as i32 + hd_y as i32));
+                            dep_linked || x.abs_diff(y) <= 7
+                        })
+                    });
+                    if verified {
+                        syntactic_edge_matches += 1;
+                    }
+                    matched_edge_indices.push((e_idx, if verified { 1 } else { 0 }));
+                }
+            }
+
+            let polarity_flipped = verse_negated != query_negated;
+            let similarity_score = (sim_sum / (k as f32)).clamp(0.0, 1.0);
+            let snippet = ap.passage_text(pidx);
+            let stratum = ap.s(span.stratum_id);
+            let work_title = ap.s(span.work_id);
+            let genre = ap.s(span.genre_id);
+            let reference = ap.s(span.ref_id);
+
+            pack_hits.push((
+                ItfWitness {
+                    corpus_code: corpus_code.clone(),
+                    corpus_label: corpus_label.clone(),
+                    stratum: if stratum.is_empty() {
+                        corpus_code.clone()
+                    } else {
+                        stratum.to_string()
+                    },
+                    stratum_order: span.stratum_order,
+                    verse_id: 0,
+                    reference: reference.to_string(),
+                    snippet,
+                    match_tier: match_tier.to_string(),
+                    similarity_score,
+                    slots: witness_slots,
+                    query_negated,
+                    verse_negated,
+                    polarity_flipped,
+                    added_operators,
+                    missing_operators,
+                    syntactic_edge_matches,
+                    total_query_edges: resolved_edges.len() as u32,
+                    is_extra_biblical: true,
+                    epoch: ap.data.epoch.clone(),
+                    work_title: work_title.to_string(),
+                    genre: genre.to_string(),
+                    date_label: format_date_range(span.date_min, span.date_max),
+                    language: pack_lang.to_string(),
+                    passage_id: Some(span.passage_id),
+                },
+                matched_edge_indices,
+            ));
+        }
+
+        pack_hits.sort_by(|(a, _), (b, _)| {
+            let tier_rank = |t: &str| match t {
+                "exact" => 0u8,
+                "similar" => 1u8,
+                _ => 2u8,
+            };
+            let a_present = a.slots.iter().filter(|s| s.present).count();
+            let b_present = b.slots.iter().filter(|s| s.present).count();
+            tier_rank(&a.match_tier)
+                .cmp(&tier_rank(&b.match_tier))
+                .then_with(|| b_present.cmp(&a_present))
+                .then_with(|| b.syntactic_edge_matches.cmp(&a.syntactic_edge_matches))
+                .then_with(|| b.similarity_score.total_cmp(&a.similarity_score))
+                .then_with(|| a.passage_id.cmp(&b.passage_id))
         });
         pack_hits.truncate(per_pack_cap);
         per_pack_witnesses.push(pack_hits);

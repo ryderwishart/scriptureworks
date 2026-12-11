@@ -33,11 +33,81 @@ pub fn normalize_latin(s: &str) -> String {
         .collect()
 }
 
+/// Normalizes Syriac text by keeping Syriac letters (`U+0710..=U+072F`) and stripping vocalization marks.
+pub fn normalize_syriac(s: &str) -> String {
+    s.chars()
+        .filter(|&c| ('\u{0710}'..='\u{072F}').contains(&c))
+        .collect()
+}
+
+/// Normalizes Coptic text by stripping combining marks and lowercasing Coptic/Greek letters.
+pub fn normalize_coptic(s: &str) -> String {
+    s.nfd()
+        .filter(|&c| !is_combining_mark(c))
+        .flat_map(|c| c.to_lowercase())
+        .filter(|c| c.is_alphabetic())
+        .collect()
+}
+
+/// Normalizes ANE transliterations (Ugaritic, Akkadian, Sumerian, Egyptian) by stripping diacritics,
+/// folding glottal/pharyngeal variants, and lowercasing alphanumerics.
+pub fn normalize_ane(s: &str) -> String {
+    s.nfd()
+        .filter(|&c| !is_combining_mark(c))
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'ʾ' | 'ʿ' | 'ʔ' | 'ʕ' | '\'' | '`' => '\'',
+            'š' => 's',
+            'ḫ' => 'h',
+            'ṭ' => 't',
+            'ṣ' => 's',
+            'ḏ' => 'd',
+            'ṯ' => 't',
+            'ẓ' => 'z',
+            'ġ' => 'g',
+            'ḥ' => 'h',
+            'č' => 'c',
+            'ǧ' => 'g',
+            other => other,
+        })
+        .filter(|&c| c.is_alphanumeric() || c == '\'')
+        .collect()
+}
+
+/// Extracts searchable lowercase English keywords (`len >= 3`, excluding stopwords) from a gloss.
+pub fn extract_gloss_keywords(gloss: &str) -> Vec<String> {
+    const STOPWORDS: &[&str] = &[
+        "the", "and", "for", "with", "from", "that", "this", "into", "upon", "not", "one", "who",
+        "all", "are", "was", "were", "has", "have", "had", "his", "her", "their", "our", "your",
+        "its", "out", "off", "over", "under", "also", "unto", "them", "they", "him", "she", "you",
+        "will", "shall", "may", "can", "but", "nor", "yet",
+    ];
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    for ch in gloss.chars() {
+        if ch.is_ascii_alphabetic() {
+            cur.push(ch.to_ascii_lowercase());
+        } else if !cur.is_empty() {
+            if cur.len() >= 3 && !STOPWORDS.contains(&cur.as_str()) && !out.contains(&cur) {
+                out.push(cur.clone());
+            }
+            cur.clear();
+        }
+    }
+    if !cur.is_empty() && cur.len() >= 3 && !STOPWORDS.contains(&cur.as_str()) && !out.contains(&cur) {
+        out.push(cur);
+    }
+    out
+}
+
 /// Language-aware normalization for indexing and querying.
 pub fn normalize_for_search(lang: &str, s: &str) -> String {
     match lang {
         "grc" | "el" | "greek" => normalize_greek(s),
         "heb" | "hbo" | "arc" | "hebrew" => normalize_hebrew(s),
+        "syr" | "syc" | "syriac" => normalize_syriac(s),
+        "cop" | "coptic" => normalize_coptic(s),
+        "uga" | "akk" | "sux" | "egy" | "ane" => normalize_ane(s),
         _ => normalize_latin(s),
     }
 }

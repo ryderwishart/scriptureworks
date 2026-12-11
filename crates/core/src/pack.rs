@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::canon::VerseId;
 use crate::morph::MorphBits;
+use crate::normalize::extract_gloss_keywords;
 
 pub const PACK_MAGIC: &[u8; 4] = b"SPK1";
 
@@ -27,6 +28,7 @@ pub enum PackKind {
     Entities,
     Syntax,
     Collation,
+    AncientCorpus,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -637,6 +639,156 @@ impl CollationPack {
             Ok(idx) => &self.data.verses[idx].1,
             Err(_) => &[],
         }
+    }
+}
+
+/// Tag 7: Extra-biblical Ancient Original-Language Corpus Pack (Pre-Biblical, Second Temple, Papyri, Post-Biblical)
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct CorpusPassageSpan {
+    pub passage_id: u32,
+    pub ref_id: u32,
+    pub work_id: u32,
+    pub stratum_id: u32,
+    pub stratum_order: u8,
+    pub date_min: i16,
+    pub date_max: i16,
+    pub genre_id: u32,
+    pub token_start: u32,
+    pub token_len: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CorpusPackData {
+    pub manifest: PackManifest,
+    pub epoch: String,
+    pub strings: Vec<String>,
+    pub passages: Vec<CorpusPassageSpan>,
+    pub surface_ids: Vec<u32>,
+    pub lemma_ids: Vec<u32>,
+    pub norm_lemma_ids: Vec<u32>,
+    pub gloss_ids: Vec<u32>,
+    pub morph_code_ids: Vec<u32>,
+    pub head_deltas: Vec<i16>,
+    pub deprel_ids: Vec<u32>,
+    pub token_passage_idx: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CorpusTokenView {
+    pub surface: String,
+    pub lemma: String,
+    pub gloss: String,
+    pub morph: String,
+    pub deprel: String,
+}
+
+pub struct CorpusPack {
+    pub data: CorpusPackData,
+    pub lemma_passages: HashMap<u32, RoaringBitmap>,
+    pub gloss_passages: HashMap<String, RoaringBitmap>,
+    pub str_to_id: HashMap<String, u32>,
+    pub passage_lookup: HashMap<u32, usize>,
+}
+
+impl CorpusPack {
+    pub fn from_data(data: CorpusPackData) -> Self {
+        let mut str_to_id = HashMap::with_capacity(data.strings.len());
+        for (i, s) in data.strings.iter().enumerate() {
+            str_to_id.insert(s.clone(), i as u32);
+        }
+
+        let mut passage_lookup = HashMap::with_capacity(data.passages.len());
+        for (pidx, p) in data.passages.iter().enumerate() {
+            passage_lookup.insert(p.passage_id, pidx);
+        }
+
+        let mut lemma_passages: HashMap<u32, RoaringBitmap> = HashMap::new();
+        let mut gloss_passages: HashMap<String, RoaringBitmap> = HashMap::new();
+
+        let n_tokens = data.surface_ids.len();
+        for tid in 0..n_tokens {
+            let pidx = data.token_passage_idx[tid] as u32;
+            let nlid = data.norm_lemma_ids[tid];
+            if nlid != 0 {
+                lemma_passages.entry(nlid).or_default().insert(pidx);
+            }
+            let gid = data.gloss_ids[tid];
+            if gid != 0 {
+                if let Some(gloss) = data.strings.get(gid as usize) {
+                    for kw in extract_gloss_keywords(gloss) {
+                        gloss_passages.entry(kw).or_default().insert(pidx);
+                    }
+                }
+            }
+        }
+
+        Self {
+            data,
+            lemma_passages,
+            gloss_passages,
+            str_to_id,
+            passage_lookup,
+        }
+    }
+
+    pub fn to_bytes(data: &CorpusPackData) -> Result<Vec<u8>, PackError> {
+        let mut out = Vec::with_capacity(1024 * 64);
+        out.extend_from_slice(PACK_MAGIC);
+        out.push(7u8);
+        bincode::serialize_into(&mut out, data)?;
+        Ok(out)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, PackError> {
+        if bytes.len() < 5 || &bytes[0..4] != PACK_MAGIC {
+            return Err(PackError::InvalidMagic);
+        }
+        if bytes[4] != 7u8 {
+            return Err(PackError::WrongKind);
+        }
+        let data: CorpusPackData = bincode::deserialize(&bytes[5..])?;
+        Ok(Self::from_data(data))
+    }
+
+    #[inline]
+    pub fn s(&self, id: u32) -> &str {
+        self.data.strings.get(id as usize).map(|s| s.as_str()).unwrap_or("")
+    }
+
+    pub fn passage_text(&self, pidx: usize) -> String {
+        let Some(span) = self.data.passages.get(pidx) else {
+            return String::new();
+        };
+        let end = (span.token_start as usize + span.token_len as usize).min(self.data.surface_ids.len());
+        let mut out = String::new();
+        for tid in (span.token_start as usize)..end {
+            let surf = self.s(self.data.surface_ids[tid]);
+            if !surf.is_empty() {
+                if !out.is_empty() {
+                    out.push(' ');
+                }
+                out.push_str(surf);
+            }
+        }
+        out
+    }
+
+    pub fn passage_tokens(&self, pidx: usize) -> Vec<CorpusTokenView> {
+        let Some(span) = self.data.passages.get(pidx) else {
+            return Vec::new();
+        };
+        let end = (span.token_start as usize + span.token_len as usize).min(self.data.surface_ids.len());
+        let mut out = Vec::with_capacity(end.saturating_sub(span.token_start as usize));
+        for tid in (span.token_start as usize)..end {
+            out.push(CorpusTokenView {
+                surface: self.s(self.data.surface_ids[tid]).to_string(),
+                lemma: self.s(self.data.lemma_ids[tid]).to_string(),
+                gloss: self.s(self.data.gloss_ids[tid]).to_string(),
+                morph: self.s(self.data.morph_code_ids[tid]).to_string(),
+                deprel: self.s(self.data.deprel_ids[tid]).to_string(),
+            });
+        }
+        out
     }
 }
 

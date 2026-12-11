@@ -35,12 +35,17 @@ async function writeOpfsCache(filename: string, bytes: Uint8Array): Promise<void
 async function fetchPackBytes(entry: PackIndexEntry): Promise<Uint8Array> {
   const cached = await readOpfsCache(entry.file, entry.size);
   if (cached) return cached;
-  const resp = await fetch(`/packs/${entry.file}`);
+  let resp = await fetch(`/packs/${entry.file}`);
+  if (!resp.ok && entry.fallback_url) {
+    resp = await fetch(entry.fallback_url);
+  }
   if (!resp.ok) throw new Error(`Failed to fetch /packs/${entry.file}: ${resp.status}`);
   const bytes = new Uint8Array(await resp.arrayBuffer());
   void writeOpfsCache(entry.file, bytes);
   return bytes;
 }
+
+let cachedIndexEntries: PackIndexEntry[] = [];
 
 async function loadTier(entries: PackIndexEntry[], tier: 'core' | 'background') {
   let loaded = 0;
@@ -78,6 +83,7 @@ self.onmessage = async (ev: MessageEvent) => {
       const idxResp = await fetch('/packs/index.json');
       if (!idxResp.ok) throw new Error('Missing /packs/index.json');
       const index: PackIndexEntry[] = await idxResp.json();
+      cachedIndexEntries = index;
 
       const corePacks = index.filter((e) => (e.tier ?? 'core') === 'core');
       const bgPacks = index.filter((e) => e.tier === 'background');
@@ -368,6 +374,47 @@ self.onmessage = async (ev: MessageEvent) => {
           result: res,
           perf: { op: 'itf_analysis', ms },
         });
+        break;
+      }
+      case 'list_optional_packs': {
+        if (cachedIndexEntries.length === 0) {
+          const idxResp = await fetch('/packs/index.json');
+          if (idxResp.ok) cachedIndexEntries = await idxResp.json();
+        }
+        const opt = cachedIndexEntries.filter((e) => e.tier === 'optional');
+        self.postMessage({ id, ok: true, result: opt });
+        break;
+      }
+      case 'list_ancient_packs': {
+        const res = engine.list_ancient_packs();
+        self.postMessage({ id, ok: true, result: res });
+        break;
+      }
+      case 'load_optional_pack': {
+        if (cachedIndexEntries.length === 0) {
+          const idxResp = await fetch('/packs/index.json');
+          if (idxResp.ok) cachedIndexEntries = await idxResp.json();
+        }
+        const target = String(payload.codeOrFile || '').toLowerCase();
+        const entry = cachedIndexEntries.find(
+          (e) => e.file.toLowerCase() === target || e.manifest.code.toLowerCase() === target
+        );
+        if (!entry) throw new Error(`Optional pack not found: ${payload.codeOrFile}`);
+        const bytes = await fetchPackBytes(entry);
+        engine.load_pack(bytes);
+        const ancient = engine.list_ancient_packs();
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: ancient,
+          perf: { op: `load_ancient(${entry.manifest.code})`, ms },
+        });
+        break;
+      }
+      case 'get_ancient_passage': {
+        const res = engine.get_ancient_passage(payload.corpusCode, payload.passageId);
+        self.postMessage({ id, ok: true, result: res });
         break;
       }
       case 'semantic_neighborhood': {
