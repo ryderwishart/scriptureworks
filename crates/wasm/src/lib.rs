@@ -2,7 +2,7 @@ use std::io::Read;
 
 use scriptureworks_core::canon::VerseId;
 use scriptureworks_core::gse::GseQuery;
-use scriptureworks_core::thematic::SubgraphQuery;
+use scriptureworks_core::thematic::{ItfQuery, SubgraphQuery};
 use scriptureworks_core::tools::{SetOp, WordListFilter, WordListItem};
 use scriptureworks_core::{DisplayOptions, Engine};
 use wasm_bindgen::prelude::*;
@@ -321,6 +321,14 @@ impl WasmEngine {
         let query: SubgraphQuery = serde_wasm_bindgen::from_value(query_js)
             .map_err(|e| JsValue::from_str(&format!("Invalid SubgraphQuery: {e}")))?;
         let res = self.inner.search_thematic_subgraph(&query);
+        serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen]
+    pub fn analyze_itf(&self, query_js: JsValue) -> Result<JsValue, JsValue> {
+        let query: ItfQuery = serde_wasm_bindgen::from_value(query_js)
+            .map_err(|e| JsValue::from_str(&format!("Invalid ItfQuery: {e}")))?;
+        let res = self.inner.analyze_itf(&query);
         serde_wasm_bindgen::to_value(&res).map_err(|e| JsValue::from_str(&e.to_string()))
     }
 

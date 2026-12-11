@@ -809,6 +809,121 @@ export interface SubgraphSearchResult {
   hits: SubgraphMatchHit[];
 }
 
+export interface ItfQuery {
+  version_code: string;
+  corpus_codes?: string[];
+  nodes: SubgraphQueryNode[];
+  edges: SubgraphQueryEdge[];
+  anchor_verse_ids: number[];
+  include_similar: boolean;
+  max_witnesses: number;
+}
+
+export interface ItfSlotVariant {
+  norm_lemma: string;
+  lemma: string;
+  gloss: string;
+  count: number;
+  share: number;
+  match_kind: string;
+  avg_similarity: number;
+  corpora: string[];
+}
+
+export interface ItfMeanSlot {
+  slot_index: number;
+  query_norm: string;
+  query_lemma: string;
+  query_gloss: string;
+  kind: string;
+  centroid_norm: string;
+  centroid_lemma: string;
+  centroid_gloss: string;
+  coverage: number;
+  stability: number;
+  entropy_bits: number;
+  unique_variants: number;
+  variants: ItfSlotVariant[];
+}
+
+export interface ItfMeanEdge {
+  source_slot: number;
+  target_slot: number;
+  relation: string;
+  role_code: string;
+  seed_negated: boolean;
+  stability: number;
+  affirmed_count: number;
+  negated_count: number;
+  polarity_flip_rate: number;
+}
+
+export interface ItfWitnessSlot {
+  slot_index: number;
+  query_norm: string;
+  query_lemma: string;
+  matched_norm: string;
+  matched_lemma: string;
+  matched_surface: string;
+  matched_gloss: string;
+  match_kind: string;
+  similarity: number;
+  present: boolean;
+}
+
+export interface ItfWitness {
+  corpus_code: string;
+  corpus_label: string;
+  stratum: string;
+  stratum_order: number;
+  verse_id: number;
+  reference: string;
+  snippet: string;
+  match_tier: 'exact' | 'similar' | 'partial' | string;
+  similarity_score: number;
+  slots: ItfWitnessSlot[];
+  query_negated: boolean;
+  verse_negated: boolean;
+  polarity_flipped: boolean;
+  added_operators: OperatorToken[];
+  missing_operators: OperatorToken[];
+  syntactic_edge_matches: number;
+  total_query_edges: number;
+}
+
+export interface ItfCorpusCount {
+  corpus_code: string;
+  corpus_label: string;
+  count: number;
+}
+
+export interface ItfStratumCount {
+  stratum: string;
+  stratum_order: number;
+  corpus_code: string;
+  count: number;
+  flipped_count: number;
+}
+
+export interface ItfAnalysis {
+  anchor_version: string;
+  language: string;
+  corpora_searched: string[];
+  total_witnesses: number;
+  exact_count: number;
+  similar_count: number;
+  partial_count: number;
+  polarity_flip_count: number;
+  mean_lexical_stability: number;
+  heteroglossia_index: number;
+  intertextual_spread: number;
+  mean_slots: ItfMeanSlot[];
+  mean_edges: ItfMeanEdge[];
+  corpus_breakdown: ItfCorpusCount[];
+  stratum_breakdown: ItfStratumCount[];
+  witnesses: ItfWitness[];
+}
+
 export type PosGroup = 'noun' | 'verb' | 'adj' | 'adv' | 'function';
 
 export interface SemanticNeighborhoodNode {

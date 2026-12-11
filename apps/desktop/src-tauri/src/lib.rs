@@ -8,8 +8,8 @@ use std::time::Instant;
 
 use scriptureworks_core::analysis::{CorpusLexicalProfile, TokenAnalysis};
 use scriptureworks_core::thematic::{
-    DistributionalNeighbors, LemmaMetaInfo, SemanticNeighborhoodGraph, SubgraphQuery,
-    SubgraphSearchResult, ThematicFormationGraph,
+    DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo, SemanticNeighborhoodGraph,
+    SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
 };
 use scriptureworks_core::autocomplete::AutocompleteResponse;
 use scriptureworks_core::canon::VerseId;
@@ -1162,6 +1162,25 @@ async fn engine_search_thematic_subgraph(
 }
 
 #[tauri::command]
+async fn engine_analyze_itf(
+    state: State<'_, AppState>,
+    query: ItfQuery,
+) -> Result<TimedResult<Option<ItfAnalysis>>, String> {
+    let eng_arc = Arc::clone(&state.engine);
+    tauri::async_runtime::spawn_blocking(move || {
+        let t0 = Instant::now();
+        let eng = eng_arc.read().map_err(|_| "Engine lock poisoned".to_string())?;
+        let data = eng.analyze_itf(&query);
+        Ok(TimedResult {
+            data,
+            ms: round_ms(t0.elapsed().as_secs_f64()),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn engine_semantic_neighborhood(
     state: State<'_, AppState>,
     version_code: String,
@@ -1486,6 +1505,7 @@ pub fn run() {
             engine_distributional_neighbors,
             engine_thematic_graph,
             engine_search_thematic_subgraph,
+            engine_analyze_itf,
             engine_semantic_neighborhood,
             engine_lemma_gloss_batch,
             vault_get_dir,

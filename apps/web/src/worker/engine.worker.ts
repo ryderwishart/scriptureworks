@@ -359,6 +359,17 @@ self.onmessage = async (ev: MessageEvent) => {
         });
         break;
       }
+      case 'analyze_itf': {
+        const res = engine.analyze_itf(payload.query);
+        const ms = Math.round((performance.now() - t0) * 100) / 100;
+        self.postMessage({
+          id,
+          ok: true,
+          result: res,
+          perf: { op: 'itf_analysis', ms },
+        });
+        break;
+      }
       case 'semantic_neighborhood': {
         const res = engine.semantic_neighborhood(
           payload.versionCode,

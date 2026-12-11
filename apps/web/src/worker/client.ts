@@ -15,6 +15,8 @@ import type {
   HistoryGlobeArticlesPack,
   HistoryGlobeDataPack,
   IiifManuscriptIndex,
+  ItfAnalysis,
+  ItfQuery,
   LemmaMetaInfo,
   LexiconSearchHit,
   NlPlan,
@@ -648,6 +650,18 @@ class EngineClient {
     return this.call<SubgraphSearchResult | null>('search_thematic_subgraph', {
       query,
     });
+  }
+
+  async analyzeItf(query: ItfQuery): Promise<ItfAnalysis | null> {
+    if (isTauriDesktop()) {
+      const res = await this.tauriInvoke<TimedResult<ItfAnalysis | null>>(
+        'engine_analyze_itf',
+        { query }
+      );
+      this.emitPerf('itf_analysis', res.ms);
+      return res.data;
+    }
+    return this.call<ItfAnalysis | null>('analyze_itf', { query });
   }
 
   async getSemanticNeighborhood(

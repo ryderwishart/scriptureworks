@@ -2772,4 +2772,1237 @@ mod tests {
         assert!(nh.nodes.iter().any(|n| n.norm_lemma == "οραω"));
         assert!(!nh.edges.is_empty());
     }
+
+    #[test]
+    fn test_itf_analysis_computes_mean_slots_multi_corpus_and_polarity() {
+        fn build_pack(code: &str, verses_spec: Vec<(u8, u16, u16, Vec<(&str, &str, &str, u64)>)>) -> TextPack {
+            let mut strings = vec![String::new()];
+            let mut intern = |s: &str| -> u32 {
+                if let Some(pos) = strings.iter().position(|x| x == s) {
+                    pos as u32
+                } else {
+                    strings.push(s.to_string());
+                    (strings.len() - 1) as u32
+                }
+            };
+            let sp = intern(" ");
+            let mut verses = Vec::new();
+            let mut surface_ids = Vec::new();
+            let mut norm_ids = Vec::new();
+            let mut lemma_ids = Vec::new();
+            let mut norm_lemma_ids = Vec::new();
+            let mut after_ids = Vec::new();
+            let mut gloss_ids = Vec::new();
+            let mut morph_code_ids = Vec::new();
+            let mut morph_bits = Vec::new();
+            let mut strong_ids = Vec::new();
+            let mut domain_ids = Vec::new();
+            let mut syntax_role_ids = Vec::new();
+            let mut token_verse_idx = Vec::new();
+
+            for (vi, (book, ch, vs, toks)) in verses_spec.into_iter().enumerate() {
+                let start = surface_ids.len() as u32;
+                let tlen = toks.len() as u16;
+                for (surf, nl, gloss, pos) in toks {
+                    surface_ids.push(intern(surf));
+                    norm_ids.push(intern(nl));
+                    lemma_ids.push(intern(nl));
+                    norm_lemma_ids.push(intern(nl));
+                    after_ids.push(sp);
+                    gloss_ids.push(intern(gloss));
+                    morph_code_ids.push(0);
+                    morph_bits.push(MorphBits(pos << SHIFT_POS).0);
+                    strong_ids.push(0);
+                    domain_ids.push(0);
+                    syntax_role_ids.push(0);
+                    token_verse_idx.push(vi as u32);
+                }
+                verses.push(VerseSpan {
+                    verse_id: VerseId::new(book, ch, vs),
+                    token_start: start,
+                    token_len: tlen,
+                });
+            }
+
+            TextPack::from_data(TextPackData {
+                manifest: PackManifest {
+                    id: code.to_lowercase(),
+                    code: code.to_string(),
+                    title: code.to_string(),
+                    kind: PackKind::BibleText,
+                    language: "grc".into(),
+                    is_rtl: false,
+                    has_morphology: true,
+                    license: "MIT".into(),
+                    attribution: "".into(),
+                    source_url: "".into(),
+                },
+                strings,
+                verses,
+                surface_ids,
+                norm_ids,
+                lemma_ids,
+                norm_lemma_ids,
+                after_ids,
+                gloss_ids,
+                morph_code_ids,
+                morph_bits,
+                strong_ids,
+                domain_ids,
+                syntax_role_ids,
+                token_verse_idx,
+            })
+        }
+
+        let lxx = build_pack(
+            "LXX",
+            vec![
+                (19, 27, 1, vec![("θεός", "θεοσ", "God", POS_NOUN), ("βλέπει", "βλεπω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)]),
+                (23, 60, 1, vec![("θεός", "θεοσ", "God", POS_NOUN), ("ὁρᾷ", "οραω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)]),
+            ],
+        );
+        let nt = build_pack(
+            "N1904",
+            vec![
+                (43, 1, 5, vec![("θεός", "θεοσ", "God", POS_NOUN), ("βλέπει", "βλεπω", "see", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)]),
+                (43, 3, 19, vec![("θεός", "θεοσ", "God", POS_NOUN), ("οὐ", "ου", "not", POS_PART), ("θεωρεῖ", "θεωρεω", "behold", POS_VERB), ("φῶς", "φωσ", "light", POS_NOUN)]),
+            ],
+        );
+
+        let query = ItfQuery {
+            version_code: "N1904".into(),
+            corpus_codes: vec!["LXX".into(), "N1904".into()],
+            nodes: vec![
+                SubgraphQueryNode {
+                    norm_lemma: "θεοσ".into(),
+                    lemma: "θεός".into(),
+                    gloss: "God".into(),
+                    kind: "participant".into(),
+                    is_function_word: false,
+                    similar_terms: vec![],
+                },
+                SubgraphQueryNode {
+                    norm_lemma: "βλεπω".into(),
+                    lemma: "βλέπω".into(),
+                    gloss: "see".into(),
+                    kind: "process".into(),
+                    is_function_word: false,
+                    similar_terms: vec![
+                        SubgraphSimilarTerm {
+                            norm_lemma: "θεωρεω".into(),
+                            lemma: "θεωρέω".into(),
+                            relation: "similar".into(),
+                            similarity: 0.88,
+                        },
+                        SubgraphSimilarTerm {
+                            norm_lemma: "οραω".into(),
+                            lemma: "ὁράω".into(),
+                            relation: "hypernym".into(),
+                            similarity: 0.76,
+                        },
+                    ],
+                },
+                SubgraphQueryNode {
+                    norm_lemma: "φωσ".into(),
+                    lemma: "φῶς".into(),
+                    gloss: "light".into(),
+                    kind: "participant".into(),
+                    is_function_word: false,
+                    similar_terms: vec![],
+                },
+            ],
+            edges: vec![
+                SubgraphQueryEdge {
+                    source_norm: "θεοσ".into(),
+                    target_norm: "βλεπω".into(),
+                    relation: "Actor".into(),
+                    role_code: "s".into(),
+                    negated: false,
+                },
+                SubgraphQueryEdge {
+                    source_norm: "βλεπω".into(),
+                    target_norm: "φωσ".into(),
+                    relation: "Goal".into(),
+                    role_code: "o".into(),
+                    negated: false,
+                },
+            ],
+            anchor_verse_ids: vec![VerseId::new(43, 1, 5).raw()],
+            include_similar: true,
+            max_witnesses: 40,
+        };
+
+        let analysis = compute_itf_analysis(&[&lxx, &nt], None, &query);
+        assert_eq!(analysis.total_witnesses, 4);
+        assert_eq!(analysis.corpus_breakdown.len(), 2);
+        assert!(analysis.corpus_breakdown.iter().any(|c| c.corpus_code == "LXX" && c.count == 2));
+        assert!(analysis.corpus_breakdown.iter().any(|c| c.corpus_code == "N1904" && c.count == 2));
+
+        assert_eq!(analysis.mean_slots.len(), 3);
+        // Fixed slots (θεοσ, φωσ) have stability 1.0, variable slot (βλεπω/θεωρεω/οραω) < 1.0
+        assert!((analysis.mean_slots[0].stability - 1.0).abs() < 1e-4);
+        assert!(analysis.mean_slots[1].stability < 0.99);
+        assert_eq!(analysis.mean_slots[1].variants.len(), 3);
+        assert!((analysis.mean_slots[2].coverage - 1.0).abs() < 1e-4);
+
+        // Negated flip detected & token-window fallback edge matching succeeds without SyntaxPack
+        assert_eq!(analysis.polarity_flip_count, 1);
+        assert!(analysis.heteroglossia_index > 0.2);
+        assert_eq!(analysis.mean_edges.len(), 2);
+        assert!(analysis.mean_edges[0].stability > 0.99);
+        assert_eq!(analysis.mean_edges[0].negated_count, 1);
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. Intertextual Thematic Formations (ITF) — Mean Prototype + Multiple Realizations
+// ─────────────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfQuery {
+    pub version_code: String,
+    #[serde(default)]
+    pub corpus_codes: Vec<String>,
+    pub nodes: Vec<SubgraphQueryNode>,
+    #[serde(default)]
+    pub edges: Vec<SubgraphQueryEdge>,
+    #[serde(default)]
+    pub anchor_verse_ids: Vec<u32>,
+    #[serde(default = "default_true")]
+    pub include_similar: bool,
+    #[serde(default = "default_itf_max")]
+    pub max_witnesses: usize,
+}
+
+fn default_itf_max() -> usize {
+    80
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfSlotVariant {
+    pub norm_lemma: String,
+    pub lemma: String,
+    pub gloss: String,
+    pub count: u32,
+    pub share: f32,
+    pub match_kind: String,
+    pub avg_similarity: f32,
+    pub corpora: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfMeanSlot {
+    pub slot_index: usize,
+    pub query_norm: String,
+    pub query_lemma: String,
+    pub query_gloss: String,
+    pub kind: String,
+    pub centroid_norm: String,
+    pub centroid_lemma: String,
+    pub centroid_gloss: String,
+    pub coverage: f32,
+    pub stability: f32,
+    pub entropy_bits: f32,
+    pub unique_variants: u32,
+    pub variants: Vec<ItfSlotVariant>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfMeanEdge {
+    pub source_slot: usize,
+    pub target_slot: usize,
+    pub relation: String,
+    pub role_code: String,
+    pub seed_negated: bool,
+    pub stability: f32,
+    pub affirmed_count: u32,
+    pub negated_count: u32,
+    pub polarity_flip_rate: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfWitnessSlot {
+    pub slot_index: usize,
+    pub query_norm: String,
+    pub query_lemma: String,
+    pub matched_norm: String,
+    pub matched_lemma: String,
+    pub matched_surface: String,
+    pub matched_gloss: String,
+    pub match_kind: String,
+    pub similarity: f32,
+    pub present: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfWitness {
+    pub corpus_code: String,
+    pub corpus_label: String,
+    pub stratum: String,
+    pub stratum_order: u8,
+    pub verse_id: u32,
+    pub reference: String,
+    pub snippet: String,
+    pub match_tier: String,
+    pub similarity_score: f32,
+    pub slots: Vec<ItfWitnessSlot>,
+    pub query_negated: bool,
+    pub verse_negated: bool,
+    pub polarity_flipped: bool,
+    pub added_operators: Vec<OperatorToken>,
+    pub missing_operators: Vec<OperatorToken>,
+    pub syntactic_edge_matches: u32,
+    pub total_query_edges: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfCorpusCount {
+    pub corpus_code: String,
+    pub corpus_label: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfStratumCount {
+    pub stratum: String,
+    pub stratum_order: u8,
+    pub corpus_code: String,
+    pub count: u32,
+    pub flipped_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ItfAnalysis {
+    pub anchor_version: String,
+    pub language: String,
+    pub corpora_searched: Vec<String>,
+    pub total_witnesses: u32,
+    pub exact_count: u32,
+    pub similar_count: u32,
+    pub partial_count: u32,
+    pub polarity_flip_count: u32,
+    pub mean_lexical_stability: f32,
+    pub heteroglossia_index: f32,
+    pub intertextual_spread: u32,
+    pub mean_slots: Vec<ItfMeanSlot>,
+    pub mean_edges: Vec<ItfMeanEdge>,
+    pub corpus_breakdown: Vec<ItfCorpusCount>,
+    pub stratum_breakdown: Vec<ItfStratumCount>,
+    pub witnesses: Vec<ItfWitness>,
+}
+
+fn corpus_display_label(code: &str) -> &'static str {
+    match code.to_ascii_uppercase().as_str() {
+        "LXX" => "Septuagint (LXX)",
+        "N1904" => "Greek NT (N1904)",
+        "SRGNT" => "Greek NT (SRGNT)",
+        "WLC" => "Hebrew Bible (WLC)",
+        _ => "Original Corpus",
+    }
+}
+
+fn classify_stratum(corpus_code: &str, book_id: u8) -> (&'static str, u8) {
+    match corpus_code.to_ascii_uppercase().as_str() {
+        "LXX" => match book_id {
+            1..=5 => ("LXX · Torah", 1),
+            6..=17 => ("LXX · History", 2),
+            18..=22 => ("LXX · Wisdom & Psalms", 3),
+            23..=39 => ("LXX · Prophets", 4),
+            _ => ("LXX · Other", 4),
+        },
+        "WLC" => match book_id {
+            1..=5 => ("Torah", 1),
+            6..=12 => ("Former Prophets", 2),
+            23..=39 => ("Latter Prophets", 3),
+            13..=22 => ("Writings", 4),
+            _ => ("Hebrew Bible", 4),
+        },
+        "N1904" | "SRGNT" => match book_id {
+            40..=44 => ("Gospels & Acts", 5),
+            45..=57 => ("Pauline", 6),
+            58..=66 => ("General & Rev", 7),
+            _ => ("Greek NT", 6),
+        },
+        _ => ("Corpus", 8),
+    }
+}
+
+fn scan_verse_lemmas_surfaces_and_ops(
+    pack: &TextPack,
+    vid: u32,
+) -> (
+    HashMap<String, (String, String, String, Vec<u32>)>,
+    HashMap<String, OperatorToken>,
+    bool,
+) {
+    let mut lemmas: HashMap<String, (String, String, String, Vec<u32>)> = HashMap::new();
+    let mut ops: HashMap<String, OperatorToken> = HashMap::new();
+    let mut negated = false;
+    let lang = pack.data.manifest.language.as_str();
+
+    let Some(&vidx) = pack.verse_lookup.get(&VerseId(vid)) else {
+        return (lemmas, ops, negated);
+    };
+    let span = pack.data.verses[vidx as usize];
+    for (offset, tid) in (span.token_start..(span.token_start + span.token_len as u32)).enumerate()
+    {
+        let t = tid as usize;
+        let nlid = pack.data.norm_lemma_ids[t];
+        if nlid == 0 {
+            continue;
+        }
+        let norm = pack.s(nlid).to_string();
+        let lemma_raw = pack.s(pack.data.lemma_ids[t]);
+        let lemma = if lemma_raw.is_empty() {
+            norm.clone()
+        } else {
+            lemma_raw.to_string()
+        };
+        let surface_raw = pack.s(pack.data.surface_ids[t]);
+        let surface = if surface_raw.is_empty() {
+            lemma.clone()
+        } else {
+            surface_raw.to_string()
+        };
+        let gloss = clean_gloss(pack.s(pack.data.gloss_ids[t]));
+        let entry = lemmas
+            .entry(norm.clone())
+            .or_insert_with(|| (lemma.clone(), surface, gloss.clone(), Vec::new()));
+        entry.3.push(offset as u32);
+        if entry.2.is_empty() && !gloss.is_empty() {
+            entry.2 = gloss.clone();
+        }
+
+        let is_neg = is_negative_lemma(&norm, &gloss);
+        if is_neg {
+            negated = true;
+        }
+        if let Some(cat) = is_salient_operator(lang, &norm) {
+            ops.entry(norm.clone()).or_insert_with(|| OperatorToken {
+                norm_lemma: norm,
+                lemma,
+                gloss,
+                category: cat.to_string(),
+                is_negation: is_neg,
+            });
+        }
+    }
+    (lemmas, ops, negated)
+}
+
+pub fn compute_itf_analysis(
+    packs: &[&TextPack],
+    syntax: Option<&SyntaxPack>,
+    query: &ItfQuery,
+) -> ItfAnalysis {
+    let max_witnesses = query.max_witnesses.clamp(12, 160);
+    let anchor_version = if query.version_code.is_empty() {
+        packs
+            .first()
+            .map(|p| p.data.manifest.code.clone())
+            .unwrap_or_default()
+    } else {
+        query.version_code.to_ascii_uppercase()
+    };
+    let language = packs
+        .first()
+        .map(|p| p.data.manifest.language.clone())
+        .unwrap_or_else(|| "grc".to_string());
+    let corpora_searched: Vec<String> = packs
+        .iter()
+        .map(|p| p.data.manifest.code.clone())
+        .collect();
+
+    if query.nodes.is_empty() || packs.is_empty() {
+        return ItfAnalysis {
+            anchor_version,
+            language,
+            corpora_searched,
+            total_witnesses: 0,
+            exact_count: 0,
+            similar_count: 0,
+            partial_count: 0,
+            polarity_flip_count: 0,
+            mean_lexical_stability: 0.0,
+            heteroglossia_index: 0.0,
+            intertextual_spread: 0,
+            mean_slots: Vec::new(),
+            mean_edges: Vec::new(),
+            corpus_breakdown: Vec::new(),
+            stratum_breakdown: Vec::new(),
+            witnesses: Vec::new(),
+        };
+    }
+
+    // Resolve edges against query node indices (or synthesize SFL-oriented edges when none passed)
+    let mut norm_to_slot: HashMap<String, usize> = HashMap::new();
+    let mut clean_query_norms: Vec<String> = Vec::with_capacity(query.nodes.len());
+    for (idx, qn) in query.nodes.iter().enumerate() {
+        let norm_clean = {
+            let n = normalize_for_search(&language, &qn.norm_lemma);
+            if n.is_empty() {
+                qn.norm_lemma.clone()
+            } else {
+                n
+            }
+        };
+        norm_to_slot.entry(norm_clean.clone()).or_insert(idx);
+        clean_query_norms.push(norm_clean);
+    }
+
+    struct ResolvedEdge {
+        source_slot: usize,
+        target_slot: usize,
+        relation: String,
+        role_code: String,
+        seed_negated: bool,
+    }
+
+    let mut resolved_edges: Vec<ResolvedEdge> = Vec::new();
+    for qe in &query.edges {
+        let sn = normalize_for_search(&language, &qe.source_norm);
+        let tn = normalize_for_search(&language, &qe.target_norm);
+        if let (Some(&s_idx), Some(&t_idx)) = (norm_to_slot.get(&sn), norm_to_slot.get(&tn)) {
+            if s_idx != t_idx {
+                resolved_edges.push(ResolvedEdge {
+                    source_slot: s_idx,
+                    target_slot: t_idx,
+                    relation: qe.relation.clone(),
+                    role_code: qe.role_code.clone(),
+                    seed_negated: qe.negated,
+                });
+            }
+        }
+    }
+    if resolved_edges.is_empty() && query.nodes.len() >= 2 {
+        let pivot = query
+            .nodes
+            .iter()
+            .position(|n| n.kind == "process")
+            .unwrap_or(0);
+        for (idx, nd) in query.nodes.iter().enumerate() {
+            if idx == pivot {
+                continue;
+            }
+            if idx < pivot && nd.kind == "participant" {
+                resolved_edges.push(ResolvedEdge {
+                    source_slot: idx,
+                    target_slot: pivot,
+                    relation: "Participant".to_string(),
+                    role_code: "s".to_string(),
+                    seed_negated: false,
+                });
+            } else {
+                resolved_edges.push(ResolvedEdge {
+                    source_slot: pivot,
+                    target_slot: idx,
+                    relation: if nd.kind == "quality" {
+                        "Circumstance".to_string()
+                    } else {
+                        "Complement".to_string()
+                    },
+                    role_code: "o".to_string(),
+                    seed_negated: false,
+                });
+            }
+        }
+    }
+
+    // Anchor operators from anchor_verse_ids (scan across all packs that own the anchor verse)
+    let mut anchor_ops: HashMap<String, OperatorToken> = HashMap::new();
+    for &avid in query.anchor_verse_ids.iter().take(12) {
+        for pack in packs {
+            if pack.verse_lookup.contains_key(&VerseId(avid)) {
+                let (_, ops, _) = scan_verse_lemmas_surfaces_and_ops(pack, avid);
+                for (k, v) in ops {
+                    anchor_ops.entry(k).or_insert(v);
+                }
+                break;
+            }
+        }
+    }
+    let query_negated = query.edges.iter().any(|e| e.negated)
+        || query
+            .nodes
+            .iter()
+            .any(|n| n.is_function_word && is_negative_lemma(&n.norm_lemma, &n.gloss));
+
+    let k = query.nodes.len();
+    let per_pack_cap = max_witnesses;
+    let mut per_pack_witnesses: Vec<Vec<(ItfWitness, Vec<(usize, usize)>)>> =
+        Vec::with_capacity(packs.len());
+
+    for &pack in packs {
+        let pack_lang = pack.data.manifest.language.as_str();
+        let corpus_code = pack.data.manifest.code.clone();
+        let corpus_label = corpus_display_label(&corpus_code).to_string();
+
+        struct PackSlotIndex {
+            query_norm: String,
+            query_lemma: String,
+            exact_bm: RoaringBitmap,
+            expanded_bm: RoaringBitmap,
+            substitutes: Vec<SubgraphSimilarTerm>,
+        }
+
+        let mut slots: Vec<PackSlotIndex> = Vec::with_capacity(k);
+        for qn in &query.nodes {
+            let norm_clean = {
+                let n = normalize_for_search(pack_lang, &qn.norm_lemma);
+                if n.is_empty() {
+                    qn.norm_lemma.clone()
+                } else {
+                    n
+                }
+            };
+            let exact_bm = pack
+                .str_to_id
+                .get(&norm_clean)
+                .and_then(|nlid| pack.lemma_verses.get(nlid))
+                .cloned()
+                .unwrap_or_default();
+
+            let mut subs_map: HashMap<String, SubgraphSimilarTerm> = HashMap::new();
+            if query.include_similar && !qn.is_function_word {
+                for s in &qn.similar_terms {
+                    let sn = normalize_for_search(pack_lang, &s.norm_lemma);
+                    if sn.is_empty() || sn == norm_clean {
+                        continue;
+                    }
+                    let entry = subs_map.entry(sn.clone()).or_insert_with(|| SubgraphSimilarTerm {
+                        norm_lemma: sn,
+                        lemma: s.lemma.clone(),
+                        relation: s.relation.clone(),
+                        similarity: s.similarity,
+                    });
+                    if s.similarity > entry.similarity {
+                        entry.similarity = s.similarity;
+                    }
+                }
+
+                if let Some(sample_tid) = pack
+                    .str_to_id
+                    .get(&norm_clean)
+                    .and_then(|nlid| pack.lemma_tokens.get(nlid))
+                    .and_then(|tids| tids.first().copied())
+                {
+                    if let Some(dn) = compute_distributional_neighbors(pack, sample_tid, 12) {
+                        for nb in dn.neighbors.into_iter().take(8) {
+                            if nb.cosine < 0.28 || nb.norm_lemma == norm_clean {
+                                continue;
+                            }
+                            let entry = subs_map.entry(nb.norm_lemma.clone()).or_insert_with(|| {
+                                SubgraphSimilarTerm {
+                                    norm_lemma: nb.norm_lemma,
+                                    lemma: nb.lemma,
+                                    relation: "similar".to_string(),
+                                    similarity: nb.cosine,
+                                }
+                            });
+                            if nb.cosine > entry.similarity {
+                                entry.similarity = nb.cosine;
+                            }
+                        }
+                        for h in dn.hypernyms.into_iter().take(4) {
+                            if h.cosine < 0.22 || h.norm_lemma == norm_clean {
+                                continue;
+                            }
+                            subs_map.entry(h.norm_lemma.clone()).or_insert_with(|| {
+                                SubgraphSimilarTerm {
+                                    norm_lemma: h.norm_lemma,
+                                    lemma: h.lemma,
+                                    relation: "hypernym".to_string(),
+                                    similarity: h.cosine,
+                                }
+                            });
+                        }
+                        for h in dn.hyponyms.into_iter().take(4) {
+                            if h.cosine < 0.22 || h.norm_lemma == norm_clean {
+                                continue;
+                            }
+                            subs_map.entry(h.norm_lemma.clone()).or_insert_with(|| {
+                                SubgraphSimilarTerm {
+                                    norm_lemma: h.norm_lemma,
+                                    lemma: h.lemma,
+                                    relation: "hyponym".to_string(),
+                                    similarity: h.cosine,
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+
+            let mut substitutes: Vec<SubgraphSimilarTerm> = subs_map.into_values().collect();
+            substitutes.sort_by(|a, b| b.similarity.total_cmp(&a.similarity));
+            substitutes.truncate(12);
+
+            let mut expanded_bm = exact_bm.clone();
+            for sub in &substitutes {
+                if let Some(nlid) = pack.str_to_id.get(&sub.norm_lemma) {
+                    if let Some(bm) = pack.lemma_verses.get(nlid) {
+                        expanded_bm |= bm;
+                    }
+                }
+            }
+
+            slots.push(PackSlotIndex {
+                query_norm: norm_clean,
+                query_lemma: qn.lemma.clone(),
+                exact_bm,
+                expanded_bm,
+                substitutes,
+            });
+        }
+
+        let mut exact_bm = slots[0].exact_bm.clone();
+        let mut expanded_bm = slots[0].expanded_bm.clone();
+        for s in slots.iter().skip(1) {
+            exact_bm &= &s.exact_bm;
+            expanded_bm &= &s.expanded_bm;
+        }
+
+        let mut partial_bm = RoaringBitmap::new();
+        if slots.len() >= 3 && expanded_bm.len() < 16 {
+            for skip_idx in 0..slots.len() {
+                let mut sub_bm: Option<RoaringBitmap> = None;
+                for (i, s) in slots.iter().enumerate() {
+                    if i == skip_idx {
+                        continue;
+                    }
+                    sub_bm = Some(match sub_bm {
+                        None => s.expanded_bm.clone(),
+                        Some(acc) => acc & &s.expanded_bm,
+                    });
+                }
+                if let Some(bm) = sub_bm {
+                    partial_bm |= bm;
+                }
+            }
+            partial_bm -= &expanded_bm;
+        }
+
+        let mut candidate_vids: Vec<u32> = Vec::new();
+        let mut seen_vids: HashSet<u32> = HashSet::new();
+        for vid in exact_bm.iter().take(180) {
+            if seen_vids.insert(vid) {
+                candidate_vids.push(vid);
+            }
+        }
+        for vid in expanded_bm.iter() {
+            if candidate_vids.len() >= 320 {
+                break;
+            }
+            if seen_vids.insert(vid) {
+                candidate_vids.push(vid);
+            }
+        }
+        for vid in partial_bm.iter() {
+            if candidate_vids.len() >= 380 {
+                break;
+            }
+            if seen_vids.insert(vid) {
+                candidate_vids.push(vid);
+            }
+        }
+
+        let mut pack_hits: Vec<(ItfWitness, Vec<(usize, usize)>)> = Vec::new();
+        for vid in candidate_vids {
+            let (v_lemmas, v_ops, verse_negated) = scan_verse_lemmas_surfaces_and_ops(pack, vid);
+            let mut witness_slots: Vec<ItfWitnessSlot> = Vec::with_capacity(k);
+            let mut matched_offsets: Vec<Option<Vec<u32>>> = vec![None; k];
+            let mut matched_norms: Vec<Option<String>> = vec![None; k];
+            let mut present_count = 0usize;
+            let mut exact_slots = 0usize;
+            let mut sim_sum = 0.0f32;
+
+            for (slot_idx, slot) in slots.iter().enumerate() {
+                if let Some((ml, ms, mg, offs)) = v_lemmas.get(&slot.query_norm) {
+                    present_count += 1;
+                    exact_slots += 1;
+                    sim_sum += 1.0;
+                    matched_offsets[slot_idx] = Some(offs.clone());
+                    matched_norms[slot_idx] = Some(slot.query_norm.clone());
+                    witness_slots.push(ItfWitnessSlot {
+                        slot_index: slot_idx,
+                        query_norm: slot.query_norm.clone(),
+                        query_lemma: slot.query_lemma.clone(),
+                        matched_norm: slot.query_norm.clone(),
+                        matched_lemma: ml.clone(),
+                        matched_surface: ms.clone(),
+                        matched_gloss: mg.clone(),
+                        match_kind: "exact".to_string(),
+                        similarity: 1.0,
+                        present: true,
+                    });
+                } else {
+                    let mut best: Option<(&SubgraphSimilarTerm, &String, &String, &String, &Vec<u32>)> =
+                        None;
+                    for sub in &slot.substitutes {
+                        if let Some((ml, ms, mg, offs)) = v_lemmas.get(&sub.norm_lemma) {
+                            best = Some((sub, ml, ms, mg, offs));
+                            break;
+                        }
+                    }
+                    if let Some((sub, ml, ms, mg, offs)) = best {
+                        present_count += 1;
+                        sim_sum += sub.similarity;
+                        matched_offsets[slot_idx] = Some(offs.clone());
+                        matched_norms[slot_idx] = Some(sub.norm_lemma.clone());
+                        witness_slots.push(ItfWitnessSlot {
+                            slot_index: slot_idx,
+                            query_norm: slot.query_norm.clone(),
+                            query_lemma: slot.query_lemma.clone(),
+                            matched_norm: sub.norm_lemma.clone(),
+                            matched_lemma: ml.clone(),
+                            matched_surface: ms.clone(),
+                            matched_gloss: mg.clone(),
+                            match_kind: sub.relation.clone(),
+                            similarity: sub.similarity,
+                            present: true,
+                        });
+                    } else {
+                        witness_slots.push(ItfWitnessSlot {
+                            slot_index: slot_idx,
+                            query_norm: slot.query_norm.clone(),
+                            query_lemma: slot.query_lemma.clone(),
+                            matched_norm: String::new(),
+                            matched_lemma: String::new(),
+                            matched_surface: String::new(),
+                            matched_gloss: String::new(),
+                            match_kind: "missing".to_string(),
+                            similarity: 0.0,
+                            present: false,
+                        });
+                    }
+                }
+            }
+
+            if present_count == 0 {
+                continue;
+            }
+            if k >= 3 && present_count + 1 < k {
+                continue;
+            }
+            if k < 3 && present_count < k {
+                continue;
+            }
+
+            let match_tier = if exact_slots == k {
+                "exact"
+            } else if present_count == k {
+                "similar"
+            } else {
+                "partial"
+            };
+
+            let mut added_operators: Vec<OperatorToken> = v_ops
+                .iter()
+                .filter(|(op_norm, _)| !anchor_ops.contains_key(*op_norm))
+                .map(|(_, tok)| tok.clone())
+                .collect();
+            added_operators.sort_by(|a, b| {
+                b.is_negation
+                    .cmp(&a.is_negation)
+                    .then_with(|| a.norm_lemma.cmp(&b.norm_lemma))
+            });
+
+            let mut missing_operators: Vec<OperatorToken> = anchor_ops
+                .iter()
+                .filter(|(op_norm, _)| !v_ops.contains_key(*op_norm))
+                .map(|(_, tok)| tok.clone())
+                .collect();
+            missing_operators.sort_by(|a, b| {
+                b.is_negation
+                    .cmp(&a.is_negation)
+                    .then_with(|| a.norm_lemma.cmp(&b.norm_lemma))
+            });
+
+            // Edge verification: SyntaxPack clause co-occurrence when language matches,
+            // with token-window (<= 7 tokens) fallback for corpora without SyntaxPack trees (e.g. LXX).
+            let matching_tree = syntax
+                .and_then(|sp| sp.for_verse(vid))
+                .filter(|vs| vs.language == pack_lang);
+            let mut clauses: Vec<HashSet<String>> = Vec::new();
+            if let Some(vs) = matching_tree {
+                collect_clause_lemma_sets(&vs.root, &vs.language, &mut clauses);
+            }
+
+            let mut matched_edge_indices: Vec<(usize, usize)> = Vec::new();
+            let mut syntactic_edge_matches = 0u32;
+            for (e_idx, re) in resolved_edges.iter().enumerate() {
+                let s_norm = matched_norms[re.source_slot].as_deref();
+                let t_norm = matched_norms[re.target_slot].as_deref();
+                if let (Some(a), Some(b)) = (s_norm, t_norm) {
+                    let verified = if !clauses.is_empty() {
+                        clauses.iter().any(|c| c.contains(a) && c.contains(b))
+                    } else if let (Some(oa), Some(ob)) = (
+                        matched_offsets[re.source_slot].as_ref(),
+                        matched_offsets[re.target_slot].as_ref(),
+                    ) {
+                        oa.iter()
+                            .any(|&x| ob.iter().any(|&y| x.abs_diff(y) <= 7))
+                    } else {
+                        false
+                    };
+                    if verified {
+                        syntactic_edge_matches += 1;
+                    }
+                    matched_edge_indices.push((e_idx, if verified { 1 } else { 0 }));
+                }
+            }
+
+            let polarity_flipped = verse_negated != query_negated;
+            let similarity_score = (sim_sum / (k as f32)).clamp(0.0, 1.0);
+            let snippet = pack.verse_text(VerseId(vid)).unwrap_or_default();
+            let book_id = VerseId(vid).book();
+            let (stratum, stratum_order) = classify_stratum(&corpus_code, book_id);
+
+            pack_hits.push((
+                ItfWitness {
+                    corpus_code: corpus_code.clone(),
+                    corpus_label: corpus_label.clone(),
+                    stratum: stratum.to_string(),
+                    stratum_order,
+                    verse_id: vid,
+                    reference: VerseId(vid).format_short(),
+                    snippet,
+                    match_tier: match_tier.to_string(),
+                    similarity_score,
+                    slots: witness_slots,
+                    query_negated,
+                    verse_negated,
+                    polarity_flipped,
+                    added_operators,
+                    missing_operators,
+                    syntactic_edge_matches,
+                    total_query_edges: resolved_edges.len() as u32,
+                },
+                matched_edge_indices,
+            ));
+        }
+
+        pack_hits.sort_by(|(a, _), (b, _)| {
+            let tier_rank = |t: &str| match t {
+                "exact" => 0u8,
+                "similar" => 1u8,
+                _ => 2u8,
+            };
+            let a_present = a.slots.iter().filter(|s| s.present).count();
+            let b_present = b.slots.iter().filter(|s| s.present).count();
+            tier_rank(&a.match_tier)
+                .cmp(&tier_rank(&b.match_tier))
+                .then_with(|| b_present.cmp(&a_present))
+                .then_with(|| b.syntactic_edge_matches.cmp(&a.syntactic_edge_matches))
+                .then_with(|| b.similarity_score.total_cmp(&a.similarity_score))
+                .then_with(|| a.verse_id.cmp(&b.verse_id))
+        });
+        pack_hits.truncate(per_pack_cap);
+        per_pack_witnesses.push(pack_hits);
+    }
+
+    // Balanced multi-corpus retention so neither corpus crowds out the other
+    let non_empty_packs = per_pack_witnesses.iter().filter(|v| !v.is_empty()).count();
+    let mut retained: Vec<(ItfWitness, Vec<(usize, usize)>)> = Vec::new();
+    if non_empty_packs > 0 {
+        let base_quota = (max_witnesses / non_empty_packs).max(1);
+        let mut taken_per_pack = vec![0usize; per_pack_witnesses.len()];
+
+        for (pi, list) in per_pack_witnesses.iter().enumerate() {
+            let take = list.len().min(base_quota);
+            for item in list.iter().take(take) {
+                retained.push(item.clone());
+            }
+            taken_per_pack[pi] = take;
+        }
+
+        // Fill any remaining witness budget round-robin across packs that still have items
+        while retained.len() < max_witnesses {
+            let mut progressed = false;
+            for (pi, list) in per_pack_witnesses.iter().enumerate() {
+                if retained.len() >= max_witnesses {
+                    break;
+                }
+                let idx = taken_per_pack[pi];
+                if idx < list.len() {
+                    retained.push(list[idx].clone());
+                    taken_per_pack[pi] = idx + 1;
+                    progressed = true;
+                }
+            }
+            if !progressed {
+                break;
+            }
+        }
+    }
+
+    // Order retained witnesses canonically by stratum_order, then match tier, then verse_id
+    retained.sort_by(|(a, _), (b, _)| {
+        let tier_rank = |t: &str| match t {
+            "exact" => 0u8,
+            "similar" => 1u8,
+            _ => 2u8,
+        };
+        a.stratum_order
+            .cmp(&b.stratum_order)
+            .then_with(|| tier_rank(&a.match_tier).cmp(&tier_rank(&b.match_tier)))
+            .then_with(|| b.similarity_score.total_cmp(&a.similarity_score))
+            .then_with(|| a.verse_id.cmp(&b.verse_id))
+    });
+
+    let total_witnesses = retained.len() as u32;
+    let witnesses: Vec<ItfWitness> = retained.iter().map(|(w, _)| w.clone()).collect();
+
+    // Aggregate Mean Slots
+    let mut mean_slots: Vec<ItfMeanSlot> = Vec::with_capacity(k);
+    let mut stability_sum = 0.0f32;
+    for (slot_idx, qn) in query.nodes.iter().enumerate() {
+        struct VarAcc {
+            lemma: String,
+            gloss: String,
+            count: u32,
+            sim_sum: f32,
+            best_kind: String,
+            corpora: HashSet<String>,
+        }
+        let mut var_map: HashMap<String, VarAcc> = HashMap::new();
+        let mut present_count = 0u32;
+
+        for w in &witnesses {
+            if let Some(ws) = w.slots.get(slot_idx) {
+                if !ws.present {
+                    continue;
+                }
+                present_count += 1;
+                let entry = var_map
+                    .entry(ws.matched_norm.clone())
+                    .or_insert_with(|| VarAcc {
+                        lemma: ws.matched_lemma.clone(),
+                        gloss: ws.matched_gloss.clone(),
+                        count: 0,
+                        sim_sum: 0.0,
+                        best_kind: ws.match_kind.clone(),
+                        corpora: HashSet::new(),
+                    });
+                entry.count += 1;
+                entry.sim_sum += ws.similarity;
+                if entry.gloss.is_empty() && !ws.matched_gloss.is_empty() {
+                    entry.gloss = ws.matched_gloss.clone();
+                }
+                if ws.match_kind == "exact" {
+                    entry.best_kind = "exact".to_string();
+                }
+                entry.corpora.insert(w.corpus_code.clone());
+            }
+        }
+
+        let denom = present_count.max(1) as f32;
+        let mut variants: Vec<ItfSlotVariant> = var_map
+            .into_iter()
+            .map(|(norm_lemma, acc)| {
+                let mut corpora: Vec<String> = acc.corpora.into_iter().collect();
+                corpora.sort();
+                ItfSlotVariant {
+                    norm_lemma,
+                    lemma: acc.lemma,
+                    gloss: acc.gloss,
+                    count: acc.count,
+                    share: (acc.count as f32) / denom,
+                    match_kind: acc.best_kind,
+                    avg_similarity: acc.sim_sum / (acc.count.max(1) as f32),
+                    corpora,
+                }
+            })
+            .collect();
+
+        variants.sort_by(|a, b| {
+            b.count
+                .cmp(&a.count)
+                .then_with(|| b.avg_similarity.total_cmp(&a.avg_similarity))
+                .then_with(|| a.norm_lemma.cmp(&b.norm_lemma))
+        });
+
+        let unique_variants = variants.len() as u32;
+        let mut entropy_bits = 0.0f32;
+        if present_count > 0 && unique_variants > 1 {
+            for v in &variants {
+                if v.share > 0.0 {
+                    entropy_bits -= v.share * v.share.log2();
+                }
+            }
+        }
+        let stability = if unique_variants <= 1 {
+            if present_count == 0 {
+                0.0
+            } else {
+                1.0
+            }
+        } else {
+            let max_h = (unique_variants as f32).log2().max(1e-5);
+            (1.0 - (entropy_bits / max_h)).clamp(0.0, 1.0)
+        };
+        let coverage = if total_witnesses > 0 {
+            (present_count as f32) / (total_witnesses as f32)
+        } else {
+            0.0
+        };
+        stability_sum += stability;
+
+        let (centroid_norm, centroid_lemma, centroid_gloss) = variants
+            .first()
+            .map(|v| (v.norm_lemma.clone(), v.lemma.clone(), v.gloss.clone()))
+            .unwrap_or_else(|| {
+                (
+                    clean_query_norms[slot_idx].clone(),
+                    qn.lemma.clone(),
+                    qn.gloss.clone(),
+                )
+            });
+
+        mean_slots.push(ItfMeanSlot {
+            slot_index: slot_idx,
+            query_norm: clean_query_norms[slot_idx].clone(),
+            query_lemma: qn.lemma.clone(),
+            query_gloss: qn.gloss.clone(),
+            kind: qn.kind.clone(),
+            centroid_norm,
+            centroid_lemma,
+            centroid_gloss,
+            coverage,
+            stability,
+            entropy_bits,
+            unique_variants,
+            variants,
+        });
+    }
+
+    // Aggregate Mean Edges
+    let mut mean_edges: Vec<ItfMeanEdge> = Vec::with_capacity(resolved_edges.len());
+    for (e_idx, re) in resolved_edges.iter().enumerate() {
+        let mut matched_w = 0u32;
+        let mut affirmed_count = 0u32;
+        let mut negated_count = 0u32;
+
+        for (w, edge_matches) in &retained {
+            if edge_matches.iter().any(|&(ei, _)| ei == e_idx) {
+                matched_w += 1;
+                if w.verse_negated != re.seed_negated || w.polarity_flipped {
+                    negated_count += 1;
+                } else {
+                    affirmed_count += 1;
+                }
+            }
+        }
+
+        let stability = if total_witnesses > 0 {
+            (matched_w as f32) / (total_witnesses as f32)
+        } else {
+            0.0
+        };
+        let polarity_flip_rate = if matched_w > 0 {
+            (negated_count as f32) / (matched_w as f32)
+        } else {
+            0.0
+        };
+
+        mean_edges.push(ItfMeanEdge {
+            source_slot: re.source_slot,
+            target_slot: re.target_slot,
+            relation: re.relation.clone(),
+            role_code: re.role_code.clone(),
+            seed_negated: re.seed_negated,
+            stability,
+            affirmed_count,
+            negated_count,
+            polarity_flip_rate,
+        });
+    }
+
+    // Corpus & Stratum breakdowns
+    let mut corpus_counts: HashMap<String, (String, u32)> = HashMap::new();
+    let mut stratum_counts: HashMap<(u8, String, String), (u32, u32)> = HashMap::new();
+    let mut exact_count = 0u32;
+    let mut similar_count = 0u32;
+    let mut partial_count = 0u32;
+    let mut polarity_flip_count = 0u32;
+
+    for w in &witnesses {
+        match w.match_tier.as_str() {
+            "exact" => exact_count += 1,
+            "similar" => similar_count += 1,
+            _ => partial_count += 1,
+        }
+        if w.polarity_flipped {
+            polarity_flip_count += 1;
+        }
+        let ce = corpus_counts
+            .entry(w.corpus_code.clone())
+            .or_insert_with(|| (w.corpus_label.clone(), 0));
+        ce.1 += 1;
+
+        let se = stratum_counts
+            .entry((w.stratum_order, w.stratum.clone(), w.corpus_code.clone()))
+            .or_insert((0, 0));
+        se.0 += 1;
+        if w.polarity_flipped {
+            se.1 += 1;
+        }
+    }
+
+    let mut corpus_breakdown: Vec<ItfCorpusCount> = corpus_counts
+        .into_iter()
+        .map(|(corpus_code, (corpus_label, count))| ItfCorpusCount {
+            corpus_code,
+            corpus_label,
+            count,
+        })
+        .collect();
+    corpus_breakdown.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.corpus_code.cmp(&b.corpus_code)));
+
+    let mut stratum_breakdown: Vec<ItfStratumCount> = stratum_counts
+        .into_iter()
+        .map(|((stratum_order, stratum, corpus_code), (count, flipped_count))| ItfStratumCount {
+            stratum,
+            stratum_order,
+            corpus_code,
+            count,
+            flipped_count,
+        })
+        .collect();
+    stratum_breakdown.sort_by(|a, b| {
+        a.stratum_order
+            .cmp(&b.stratum_order)
+            .then_with(|| a.stratum.cmp(&b.stratum))
+    });
+
+    let mean_lexical_stability = if mean_slots.is_empty() {
+        0.0
+    } else {
+        stability_sum / (mean_slots.len() as f32)
+    };
+    let heteroglossia_index = if total_witnesses > 0 {
+        (polarity_flip_count as f32) / (total_witnesses as f32)
+    } else {
+        0.0
+    };
+    let intertextual_spread = stratum_breakdown.len() as u32;
+
+    ItfAnalysis {
+        anchor_version,
+        language,
+        corpora_searched,
+        total_witnesses,
+        exact_count,
+        similar_count,
+        partial_count,
+        polarity_flip_count,
+        mean_lexical_stability,
+        heteroglossia_index,
+        intertextual_spread,
+        mean_slots,
+        mean_edges,
+        corpus_breakdown,
+        stratum_breakdown,
+        witnesses,
+    }
 }

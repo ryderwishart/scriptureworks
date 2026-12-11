@@ -26,9 +26,10 @@ use crate::pack::{
 };
 use crate::query::{execute_search, parse_command_line, CommandAction, SearchResult};
 use crate::thematic::{
-    compute_distributional_neighbors, compute_semantic_neighborhood, extract_thematic_graph,
-    lookup_lemma_meta_batch, search_thematic_subgraph, DistributionalNeighbors, LemmaMetaInfo,
-    SemanticNeighborhoodGraph, SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
+    compute_distributional_neighbors, compute_itf_analysis, compute_semantic_neighborhood,
+    extract_thematic_graph, lookup_lemma_meta_batch, search_thematic_subgraph,
+    DistributionalNeighbors, ItfAnalysis, ItfQuery, LemmaMetaInfo, SemanticNeighborhoodGraph,
+    SubgraphQuery, SubgraphSearchResult, ThematicFormationGraph,
 };
 use crate::tools::{
     build_variant_report, combine_verse_lists, combine_word_lists, extract_word_list,
@@ -836,6 +837,63 @@ impl Engine {
             .or_else(|| self.packs.get(&requested))
             .or_else(|| self.packs.values().next())?;
         Some(search_thematic_subgraph(pack, self.syntax.as_ref(), query))
+    }
+
+    pub fn analyze_itf(&self, query: &ItfQuery) -> Option<ItfAnalysis> {
+        let requested = query.version_code.to_ascii_uppercase();
+        let anchor = self
+            .packs
+            .get(&requested)
+            .filter(|p| p.data.manifest.has_morphology)
+            .or_else(|| {
+                ["N1904", "WLC", "LXX", "SRGNT"]
+                    .iter()
+                    .find_map(|c| self.packs.get(*c))
+            })
+            .or_else(|| self.packs.get(&requested))
+            .or_else(|| self.packs.values().next())?;
+
+        let mut target_packs: Vec<&TextPack> = Vec::new();
+        let mut seen_codes: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        if !query.corpus_codes.is_empty() {
+            for code in &query.corpus_codes {
+                let upper = code.to_ascii_uppercase();
+                if let Some(p) = self.packs.get(&upper).filter(|p| p.data.manifest.has_morphology) {
+                    if seen_codes.insert(p.data.manifest.code.clone()) {
+                        target_packs.push(p);
+                    }
+                }
+            }
+        } else {
+            let lang = anchor.data.manifest.language.as_str();
+            if lang == "grc" {
+                for code in ["LXX", "N1904"] {
+                    if let Some(p) = self.packs.get(code).filter(|p| p.data.manifest.has_morphology) {
+                        if seen_codes.insert(p.data.manifest.code.clone()) {
+                            target_packs.push(p);
+                        }
+                    }
+                }
+                if anchor.data.manifest.code == "SRGNT"
+                    && seen_codes.insert(anchor.data.manifest.code.clone())
+                {
+                    target_packs.push(anchor);
+                }
+            } else if lang == "heb" {
+                if let Some(p) = self.packs.get("WLC").filter(|p| p.data.manifest.has_morphology) {
+                    if seen_codes.insert(p.data.manifest.code.clone()) {
+                        target_packs.push(p);
+                    }
+                }
+            }
+        }
+
+        if target_packs.is_empty() {
+            target_packs.push(anchor);
+        }
+
+        Some(compute_itf_analysis(&target_packs, self.syntax.as_ref(), query))
     }
 
     fn resolve_morph_pack_for_script(&self, version_code: &str, text: &str) -> Option<&TextPack> {

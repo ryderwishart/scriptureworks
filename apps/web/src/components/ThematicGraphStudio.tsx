@@ -14,6 +14,7 @@ import {
   ZoomOut,
 } from 'lucide-solid';
 import { Badge, EmptyState, SegmentTabs } from './ui';
+import { IntertextualFormationsView } from './IntertextualFormationsView';
 import { SemanticNeighborhoodGraph } from './SemanticNeighborhoodGraph';
 import { engineClient } from '../worker/client';
 import {
@@ -36,7 +37,7 @@ import {
 type LabelMode = 'both' | 'gloss' | 'original';
 type LayoutMode = 'sfl' | 'force' | 'radial';
 type AbstractionMode = 'L0' | 'L1';
-type StudioViewMode = 'formations' | 'neighborhood';
+type StudioViewMode = 'formations' | 'itf' | 'neighborhood';
 type SubgraphFilterMode = 'all' | 'exact' | 'similar' | 'negated';
 
 interface PositionedNode extends ThematicNode {
@@ -463,6 +464,8 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
   const [subgraphResult, setSubgraphResult] = createSignal<SubgraphSearchResult | null>(null);
   const [subgraphLoading, setSubgraphLoading] = createSignal(false);
   const [sidebarTab, setSidebarTab] = createSignal<'inspector' | 'subgraph'>('inspector');
+  const [itfSeedNodes, setItfSeedNodes] = createSignal<SubgraphQueryNode[]>([]);
+  const [itfSeedEdges, setItfSeedEdges] = createSignal<SubgraphQueryEdge[]>([]);
 
   createEffect(() => {
     if (props.initialView) setStudioView(props.initialView);
@@ -513,6 +516,8 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
     setSubgraphNodeIds(new Set<string>());
     setSubgraphEdgeIds(new Set<string>());
     setSubgraphResult(null);
+    setItfSeedNodes([]);
+    setItfSeedEdges([]);
     void engineClient
       .getThematicGraph(ver, sc, vid, searchVids, limit, incFn)
       .then((g) => {
@@ -654,6 +659,71 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
     setSubgraphEdgeIds(new Set<string>());
     setSubgraphResult(null);
     setSidebarTab('inspector');
+  }
+
+  function openEdgeInItf(edge: ThematicEdge) {
+    const dg = displayGraph();
+    const src = dg.nodes.find((n) => n.id === edge.source);
+    const tgt = dg.nodes.find((n) => n.id === edge.target);
+    if (!src || !tgt) return;
+    setItfSeedNodes([
+      {
+        norm_lemma: src.norm_lemma,
+        lemma: src.lemma,
+        gloss: src.gloss,
+        kind: src.kind,
+        is_function_word: src.kind === 'function',
+        similar_terms: [],
+      },
+      {
+        norm_lemma: tgt.norm_lemma,
+        lemma: tgt.lemma,
+        gloss: tgt.gloss,
+        kind: tgt.kind,
+        is_function_word: tgt.kind === 'function',
+        similar_terms: [],
+      },
+    ]);
+    setItfSeedEdges([
+      {
+        source_norm: src.norm_lemma,
+        target_norm: tgt.norm_lemma,
+        relation: edge.relation,
+        role_code: edge.role_code,
+        negated: edge.negated,
+      },
+    ]);
+    setStudioView('itf');
+  }
+
+  function openSubgraphInItf() {
+    const dg = displayGraph();
+    const subIds = subgraphNodeIds();
+    const selectedNodes = dg.nodes.filter((nd) => subIds.has(nd.id));
+    if (selectedNodes.length === 0) return;
+    const nodeLookup = new Map(selectedNodes.map((n) => [n.id, n]));
+    const subEdgeIds = subgraphEdgeIds();
+    const edges: SubgraphQueryEdge[] = dg.edges
+      .filter((e) => (subIds.has(e.source) && subIds.has(e.target)) || subEdgeIds.has(e.id))
+      .map((e) => ({
+        source_norm: nodeLookup.get(e.source)?.norm_lemma ?? e.source,
+        target_norm: nodeLookup.get(e.target)?.norm_lemma ?? e.target,
+        relation: e.relation,
+        role_code: e.role_code,
+        negated: e.negated,
+      }));
+    setItfSeedNodes(
+      selectedNodes.map((nd) => ({
+        norm_lemma: nd.norm_lemma,
+        lemma: nd.lemma,
+        gloss: nd.gloss,
+        kind: nd.kind,
+        is_function_word: nd.kind === 'function',
+        similar_terms: [],
+      }))
+    );
+    setItfSeedEdges(edges);
+    setStudioView('itf');
   }
 
   const filteredSubgraphHits = createMemo(() => {
@@ -848,6 +918,7 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
           onChange={(v) => setStudioView(v as StudioViewMode)}
           options={[
             { value: 'formations', label: 'Thematic Formations (SFL)' },
+            { value: 'itf', label: 'Intertextual (ITF Mean + Multiple)' },
             { value: 'neighborhood', label: 'Semantic Neighborhood (POS Hierarchy)' },
           ]}
         />
@@ -889,16 +960,36 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
       <Show
         when={studioView() === 'formations'}
         fallback={
-          <SemanticNeighborhoodGraph
-            versionCode={rawGraph()?.version_code ?? props.activeVersion}
-            seedLemma={neighborhoodSeed()}
-            glaux={glaux()}
-            onSelectSeed={setNeighborhoodSeed}
-            onJumpLemmaSearch={(lemma) => {
-              props.onRunCommand(`.${lemma}`, rawGraph()?.version_code ?? props.activeVersion);
-              props.onClose?.();
-            }}
-          />
+          <Show
+            when={studioView() === 'itf'}
+            fallback={
+              <SemanticNeighborhoodGraph
+                versionCode={rawGraph()?.version_code ?? props.activeVersion}
+                seedLemma={neighborhoodSeed()}
+                glaux={glaux()}
+                onSelectSeed={setNeighborhoodSeed}
+                onJumpLemmaSearch={(lemma) => {
+                  props.onRunCommand(`.${lemma}`, rawGraph()?.version_code ?? props.activeVersion);
+                  props.onClose?.();
+                }}
+              />
+            }
+          >
+            <IntertextualFormationsView
+              activeVersion={props.activeVersion}
+              rawGraph={rawGraph()}
+              glaux={glaux()}
+              seedNodes={itfSeedNodes()}
+              seedEdges={itfSeedEdges()}
+              anchorVerseIds={[props.activeVerseId]}
+              onSelectSeed={(nodes, edges) => {
+                setItfSeedNodes(nodes);
+                setItfSeedEdges(edges);
+              }}
+              onJumpVerse={(vid) => props.onJumpVerse(vid)}
+              onClose={props.onClose}
+            />
+          </Show>
         }
       >
       {/* TOP CONTROL BAR */}
@@ -1305,8 +1396,18 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
 
           <Show when={subgraphNodeIds().size > 0 && sidebarTab() === 'subgraph'}>
             <div class="tf-insp-body">
-              <div class="tf-insp-label">
-                Highlighted Subgraph ({subgraphNodeIds().size} nodes)
+              <div class="tf-insp-head" style={{ 'margin-bottom': '6px' }}>
+                <div class="tf-insp-label" style={{ margin: 0 }}>
+                  Highlighted Subgraph ({subgraphNodeIds().size} nodes)
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-primary"
+                  onClick={openSubgraphInItf}
+                  title="Compare Mean Prototype + Multiple Realizations across corpora"
+                >
+                  Open in ITF Mean + Multiple →
+                </button>
               </div>
               <div class="tf-chip-wrap" style={{ 'margin-bottom': '8px' }}>
                 <For each={displayGraph().nodes.filter((n) => subgraphNodeIds().has(n.id))}>
@@ -1713,6 +1814,13 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
                     >
                       <Search size={11} /> Find Subgraph Cross-Refs →
                     </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs"
+                      onClick={() => openEdgeInItf(ed())}
+                    >
+                      <Layers size={11} /> Open in ITF Mean + Multiple →
+                    </button>
                   </div>
                   <div class="tf-insp-section">
                     <div class="tf-insp-label">Attested Verses ({ed().verses.length})</div>
@@ -1746,25 +1854,44 @@ export function ThematicGraphStudio(props: ThematicGraphStudioProps) {
               </p>
               <div class="tf-pattern-list">
                 <For each={rawGraph()?.top_formations ?? []}>
-                  {(pat) => (
-                    <button
-                      type="button"
-                      class={`tf-pattern-row ${pat.negated ? 'is-neg' : ''}`}
-                      onClick={() => {
-                        props.onJumpVerse(pat.sample_verse_id);
-                        props.onClose?.();
-                      }}
-                    >
-                      <div class="tf-pattern-gloss">{pat.gloss_summary}</div>
-                      <div class={`tf-pattern-orig ${isHebGraph() ? 'text-heb' : 'text-grc'}`}>
-                        {pat.label}
+                  {(pat, idx) => {
+                    const matchedEdge = () => rawGraph()?.edges[idx()];
+                    return (
+                      <div class={`tf-pattern-row ${pat.negated ? 'is-neg' : ''}`}>
+                        <button
+                          type="button"
+                          class="tf-pattern-jump-btn"
+                          onClick={() => {
+                            props.onJumpVerse(pat.sample_verse_id);
+                            props.onClose?.();
+                          }}
+                        >
+                          <div class="tf-pattern-gloss">{pat.gloss_summary}</div>
+                          <div class={`tf-pattern-orig ${isHebGraph() ? 'text-heb' : 'text-grc'}`}>
+                            {pat.label}
+                          </div>
+                        </button>
+                        <div class="tf-pattern-meta">
+                          <span>{pat.sample_reference}</span>
+                          <div style={{ display: 'flex', 'align-items': 'center', gap: '4px' }}>
+                            <Show when={matchedEdge()}>
+                              {(me) => (
+                                <button
+                                  type="button"
+                                  class="btn btn-xs"
+                                  onClick={() => openEdgeInItf(me())}
+                                  title="Open this formation in ITF Mean + Multiple"
+                                >
+                                  ITF →
+                                </button>
+                              )}
+                            </Show>
+                            <Badge variant={pat.negated ? 'accent' : 'soft'}>{pat.weight}×</Badge>
+                          </div>
+                        </div>
                       </div>
-                      <div class="tf-pattern-meta">
-                        <span>{pat.sample_reference}</span>
-                        <Badge variant={pat.negated ? 'accent' : 'soft'}>{pat.weight}×</Badge>
-                      </div>
-                    </button>
-                  )}
+                    );
+                  }}
                 </For>
               </div>
             </div>
