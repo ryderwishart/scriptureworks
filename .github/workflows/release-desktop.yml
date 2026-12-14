@@ -151,7 +151,39 @@ jobs:
       - name: Run desktop Rust unit tests
         run: cargo test -p scriptureworks-desktop --lib
 
-      - name: Build macOS bundle (.app + .dmg)
+      - name: Import Apple Developer ID certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY_INPUT: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -z "${APPLE_CERTIFICATE:-}" ] || [ -z "${APPLE_CERTIFICATE_PASSWORD:-}" ]; then
+            echo "::warning::APPLE_CERTIFICATE / APPLE_CERTIFICATE_PASSWORD secrets are not set; macOS .app and .dmg will be unsigned and Gatekeeper will report '\"ScriptureWorks\" is damaged and can't be opened' on downloaded builds."
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERT_PATH="$RUNNER_TEMP/developer-id.p12"
+
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+
+          IDENTITY="${APPLE_SIGNING_IDENTITY_INPUT:-Developer ID Application: Ryder Wishart (GW63HDZ4G9)}"
+          {
+            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
+            echo "SIGNING_KEYCHAIN_PATH=$KEYCHAIN_PATH"
+          } >> "$GITHUB_ENV"
+          rm -f "$CERT_PATH"
+
+      - name: Build macOS app bundle (.app + updater .app.tar.gz)
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -166,10 +198,80 @@ jobs:
             export SW_UI_VERSION="${TAG#v}"
           fi
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-            npx tauri build --bundles app,dmg
+            npx tauri build --bundles app
           else
-            npx tauri build --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
           fi
+
+      - name: Package styled macOS DMG (and notarize when credentials exist)
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          VERSION="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("apps/desktop/src-tauri/tauri.conf.json","utf8")).version)')"
+          APP_PATH="target/release/bundle/macos/ScriptureWorks.app"
+          DMG_PATH="target/release/bundle/dmg/ScriptureWorks_${VERSION}_aarch64.dmg"
+
+          NOTARY_ARGS=()
+          if [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ] && [ -n "${APPLE_API_KEY_P8:-}" ]; then
+            P8_PATH="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            if printf '%s' "$APPLE_API_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+              printf '%s\n' "$APPLE_API_KEY_P8" > "$P8_PATH"
+            else
+              printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$P8_PATH"
+            fi
+            chmod 600 "$P8_PATH"
+            NOTARY_ARGS=(--key "$P8_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+            NOTARY_ARGS=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          fi
+
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            if [ ${#NOTARY_ARGS[@]} -gt 0 ] && ! xcrun stapler validate "$APP_PATH" >/dev/null 2>&1; then
+              ditto -c -k --keepParent "$APP_PATH" "$RUNNER_TEMP/ScriptureWorks-app.zip"
+              xcrun notarytool submit "$RUNNER_TEMP/ScriptureWorks-app.zip" "${NOTARY_ARGS[@]}" --wait
+              xcrun stapler staple "$APP_PATH"
+              xcrun stapler validate "$APP_PATH"
+              rm -f "$RUNNER_TEMP/ScriptureWorks-app.zip"
+            fi
+          fi
+
+          python3 -m venv "$RUNNER_TEMP/dmg-venv"
+          "$RUNNER_TEMP/dmg-venv/bin/pip" install --quiet ds-store mac-alias
+
+          PKG_ARGS=(
+            --app "$APP_PATH"
+            --output "$DMG_PATH"
+            --volname "ScriptureWorks"
+            --background "apps/desktop/src-tauri/dmg/background.tiff"
+            --volicon "apps/desktop/src-tauri/icons/icon.icns"
+          )
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            PKG_ARGS+=(--sign "$APPLE_SIGNING_IDENTITY")
+          fi
+          "$RUNNER_TEMP/dmg-venv/bin/python" scripts/package-macos-dmg.py "${PKG_ARGS[@]}"
+
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ ${#NOTARY_ARGS[@]} -gt 0 ]; then
+            xcrun notarytool submit "$DMG_PATH" "${NOTARY_ARGS[@]}" --wait
+            xcrun stapler staple "$DMG_PATH"
+            xcrun stapler validate "$DMG_PATH"
+            spctl -a -t open --context context:primary-signature -vvv "$DMG_PATH"
+          elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "::warning::DMG is Developer-ID-signed but not notarized (APPLE_API_KEY / APPLE_API_ISSUER / APPLE_API_KEY_P8 or APPLE_ID secrets not set)."
+          fi
+
+      - name: Clean up temporary signing keychain and keys
+        if: always()
+        run: |
+          if [ -n "${SIGNING_KEYCHAIN_PATH:-}" ] && [ -f "$SIGNING_KEYCHAIN_PATH" ]; then
+            security delete-keychain "$SIGNING_KEYCHAIN_PATH" || true
+          fi
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/ScriptureWorks-app.zip"
 
       - name: Upload macOS build artifacts
         uses: actions/upload-artifact@v4
