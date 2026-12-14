@@ -4045,6 +4045,342 @@ button.sw-badge:hover {
   color: var(--semantic-blue);
 }
 
+/* Native Top-Layer Popover for Translated Verses Catalog */
+.trans-catalog-trigger {
+  anchor-name: --trans-catalog-anchor;
+}
+
+.trans-catalog-popover {
+  min-width: 280px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(380px, calc(100vh - 24px));
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft-lg);
+}
+
+.trans-catalog-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports not selector(:popover-open) {
+  .trans-catalog-popover:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+@supports (position-area: block-end) {
+  .trans-catalog-popover {
+    position-anchor: --trans-catalog-anchor;
+    inset: auto;
+    margin: 6px 0 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+
+/* ============================================================================
+ * Front-and-Centre "My Translation" Reader View
+ * ============================================================================ */
+.mytrans-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 780px;
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.mytrans-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mytrans-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mytrans-title {
+  font-size: 0.9rem;
+  font-weight: var(--fw-semibold);
+  color: var(--foreground);
+  letter-spacing: -0.01em;
+}
+
+.mytrans-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mytrans-jump-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.mytrans-jump-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.mytrans-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mytrans-verse-translated {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid color-mix(in oklch, var(--semantic-blue) 28%, var(--border));
+  box-shadow: inset 3px 0 0 var(--semantic-blue);
+  transition: border-color 110ms ease, background-color 110ms ease;
+}
+
+.mytrans-verse-translated.active {
+  border-color: color-mix(in oklch, var(--semantic-blue) 56%, var(--border));
+  background: color-mix(in oklch, var(--semantic-blue) 4%, var(--surface));
+}
+
+.mytrans-verse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mytrans-vnum {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: var(--fw-semibold);
+  color: var(--semantic-blue);
+  font-variant-numeric: tabular-nums;
+}
+
+.mytrans-edit-btn {
+  opacity: 0.72;
+  transition: opacity 90ms ease;
+}
+
+.mytrans-verse-translated:hover .mytrans-edit-btn,
+.mytrans-verse-translated.active .mytrans-edit-btn {
+  opacity: 1;
+}
+
+.mytrans-trans-text {
+  font-family: var(--font-reading);
+  font-size: 1.14rem;
+  line-height: 1.75;
+  color: var(--foreground);
+  direction: ltr;
+  text-align: left;
+}
+
+.mytrans-orig-line {
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: var(--muted-foreground);
+  opacity: 0.52;
+  transition: opacity 110ms ease;
+}
+
+.mytrans-orig-line.rtl {
+  direction: rtl;
+  text-align: right;
+  font-family: var(--font-hebrew);
+  font-size: 1.08rem;
+}
+
+.mytrans-orig-under {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 7px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.86rem;
+  opacity: 0.62;
+}
+
+.mytrans-orig-under.rtl {
+  flex-direction: row-reverse;
+}
+
+.mytrans-verse-translated:hover .mytrans-orig-under,
+.mytrans-verse-translated.active .mytrans-orig-under {
+  opacity: 0.88;
+}
+
+.mytrans-orig-tag {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.03em;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+  direction: ltr;
+}
+
+.mytrans-verse-untranslated {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.mytrans-verse-untranslated.rtl {
+  flex-direction: row-reverse;
+}
+
+.mytrans-verse-untranslated:hover {
+  background: color-mix(in oklch, var(--accent) 28%, transparent);
+  border-color: var(--border);
+}
+
+.mytrans-verse-untranslated.active {
+  border-color: color-mix(in oklch, var(--semantic-blue) 35%, var(--border));
+  background: color-mix(in oklch, var(--semantic-blue) 4%, transparent);
+}
+
+.mytrans-verse-untranslated:hover .mytrans-orig-line,
+.mytrans-verse-untranslated.active .mytrans-orig-line {
+  opacity: 0.86;
+}
+
+.mytrans-vnum-muted {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  opacity: 0.62;
+  min-width: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.mytrans-verse-untranslated .mytrans-orig-line {
+  flex: 1;
+  min-width: 0;
+}
+
+.mytrans-translate-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  font-weight: var(--fw-medium);
+  color: var(--semantic-blue);
+  opacity: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 90ms ease;
+}
+
+.mytrans-verse-untranslated:hover .mytrans-translate-cta,
+.mytrans-verse-untranslated.active .mytrans-translate-cta {
+  opacity: 1;
+}
+
+.mytrans-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border);
+  background: var(--surface);
+}
+
+.mytrans-all-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mytrans-all-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mytrans-all-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.mytrans-all-card {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 15px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  cursor: pointer;
+  box-shadow: inset 3px 0 0 color-mix(in oklch, var(--semantic-blue) 55%, transparent);
+  transition: border-color 100ms ease, background-color 100ms ease;
+}
+
+.mytrans-all-card:hover {
+  border-color: color-mix(in oklch, var(--semantic-blue) 50%, var(--border));
+  background: color-mix(in oklch, var(--accent) 26%, var(--surface));
+}
+
+.mytrans-all-card.active {
+  border-color: var(--semantic-blue);
+}
+
+.mytrans-all-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mytrans-all-notes-summary {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  padding-top: 2px;
+}
+
 /* ============================================================================
  * Share & Review Modal + Periodic Community Nudge
  * ============================================================================ */

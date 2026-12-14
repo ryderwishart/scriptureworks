@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import {
   BookMarked,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronUp,
@@ -41,6 +42,9 @@ export interface TranslationStudioProps {
   linkedOrigTokenIds: Set<number>;
   onHoverOrigToken: (packCode: string, tokenId: number) => void;
   onHighlightLinkedOrigTokens: (tokenIds: number[]) => void;
+  isReaderView?: boolean;
+  onToggleReaderView?: () => void;
+  editRequestTick?: number;
 }
 
 interface TextSeg {
@@ -120,6 +124,23 @@ export function buildTranslationMarkdown(store: UserTranslationStore): string {
   return lines.join('\n');
 }
 
+/** Trigger a browser download of the user's personal translation store as Markdown or JSON. */
+export function exportTranslationFile(store: UserTranslationStore, fmt: 'md' | 'json'): void {
+  const content =
+    fmt === 'md'
+      ? buildTranslationMarkdown(store)
+      : JSON.stringify(store, null, 2);
+  const blob = new Blob([content], {
+    type: fmt === 'md' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fmt === 'md' ? 'my-scripture-translation.md' : 'my-scripture-translation.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function normalizeEngWord(s: string): string {
   return s
     .toLowerCase()
@@ -179,11 +200,12 @@ export function TranslationStudio(props: TranslationStudioProps) {
     body: string;
   } | null>(null);
   const [activeNoteId, setActiveNoteId] = createSignal<string | null>(null);
-  const [showCatalog, setShowCatalog] = createSignal(false);
 
   let cardRef: HTMLDivElement | undefined;
   let confirmedTextRef: HTMLDivElement | undefined;
   let textareaRef: HTMLTextAreaElement | undefined;
+  let catalogBtnRef: HTMLButtonElement | undefined;
+  let catalogPopoverRef: HTMLDivElement | undefined;
 
   // Sync local editor state ONLY when navigating to a different verse (not on link/note saves!)
   let lastSyncedVerseId = -1;
@@ -205,6 +227,19 @@ export function TranslationStudio(props: TranslationStudioProps) {
     setSelectedOrigIdx(null);
     setHoveredWordIdx(null);
     setViewMode('read');
+  });
+
+  let lastEditTick = untrack(() => props.editRequestTick ?? 0);
+  createEffect(() => {
+    const tick = props.editRequestTick ?? 0;
+    if (tick === lastEditTick) return;
+    lastEditTick = tick;
+    const existing = untrack(() => currentEntry());
+    setDraft(existing?.text ?? '');
+    setEditing(true);
+    setPendingSel(null);
+    setNoteComposer(null);
+    requestAnimationFrame(() => textareaRef?.focus());
   });
 
   const translatedList = createMemo(() =>
@@ -517,20 +552,50 @@ export function TranslationStudio(props: TranslationStudioProps) {
     if (activeNoteId() === noteId) setActiveNoteId(null);
   }
 
+  function closeCatalogPopover() {
+    try {
+      (catalogPopoverRef as any)?.hidePopover?.();
+    } catch {}
+  }
+
+  function handleCatalogBeforeToggle(e: ToggleEvent) {
+    const pop = catalogPopoverRef;
+    if (!pop) return;
+    if (CSS.supports('position-area: block-end')) return;
+
+    if (e.newState !== 'open') {
+      pop.style.position = '';
+      pop.style.inset = '';
+      pop.style.margin = '';
+      pop.style.left = '';
+      pop.style.top = '';
+      return;
+    }
+
+    const anchor = catalogBtnRef;
+    if (!anchor) return;
+    const place = () => {
+      const aRect = anchor.getBoundingClientRect();
+      const pRect = pop.getBoundingClientRect();
+      const pw = pRect.width > 0 ? pRect.width : Math.min(320, window.innerWidth - 16);
+      const ph = pRect.height > 0 ? pRect.height : Math.min(360, window.innerHeight - 24);
+      const left = Math.max(8, Math.min(window.innerWidth - pw - 8, aRect.right - pw));
+      const fitsBelow = aRect.bottom + 6 + ph <= window.innerHeight - 8;
+      const top = fitsBelow
+        ? aRect.bottom + 6
+        : Math.max(8, aRect.top - ph - 6);
+      pop.style.position = 'fixed';
+      pop.style.inset = 'auto';
+      pop.style.margin = '0';
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    };
+    place();
+    requestAnimationFrame(place);
+  }
+
   function exportTranslation(fmt: 'md' | 'json') {
-    const content =
-      fmt === 'md'
-        ? buildTranslationMarkdown(props.store)
-        : JSON.stringify(props.store, null, 2);
-    const blob = new Blob([content], {
-      type: fmt === 'md' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fmt === 'md' ? 'my-scripture-translation.md' : 'my-scripture-translation.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    exportTranslationFile(props.store, fmt);
   }
 
   // Find which annotation(s) cover a given segment [start, end]
@@ -555,81 +620,112 @@ export function TranslationStudio(props: TranslationStudioProps) {
         </div>
 
         <div class="trans-head-actions">
-          <div class="popover-anchor">
+          <Show when={props.onToggleReaderView}>
             <button
               type="button"
-              class="btn btn-xs"
-              onClick={() => setShowCatalog((v) => !v)}
-              title="Browse all your translated verses & export"
+              class={`btn btn-xs ${props.isReaderView ? 'active' : ''}`}
+              aria-pressed={props.isReaderView}
+              onClick={() => props.onToggleReaderView?.()}
+              title="View your translation front and centre with Greek/Hebrew context"
             >
-              <BookMarked size={12} /> {translatedList().length}
+              <BookOpen size={12} /> Mine
             </button>
-            <Show when={showCatalog()}>
-              <div class="dropdown-panel dropdown-right" style={{ 'min-width': '260px', 'max-height': '300px', 'overflow-y': 'auto' }}>
-                <div class="dropdown-section-label">
-                  Your Translation ({translatedList().length} {translatedList().length === 1 ? 'verse' : 'verses'})
+          </Show>
+
+          <button
+            ref={catalogBtnRef}
+            type="button"
+            class="btn btn-xs trans-catalog-trigger"
+            {...({ popovertarget: 'trans-catalog-popover' } as any)}
+            title="Browse all your translated verses & export"
+          >
+            <BookMarked size={12} /> {translatedList().length}
+          </button>
+          <div
+            ref={catalogPopoverRef}
+            id="trans-catalog-popover"
+            class="trans-catalog-popover"
+            {...({ popover: 'auto' } as any)}
+            onBeforeToggle={handleCatalogBeforeToggle as any}
+          >
+            <div class="dropdown-section-label">
+              Your Translation ({translatedList().length} {translatedList().length === 1 ? 'verse' : 'verses'})
+            </div>
+            <Show
+              when={translatedList().length > 0}
+              fallback={
+                <div class="pane-meta" style={{ padding: '6px 8px' }}>
+                  Translate verses as you study—each confirmed verse appears here.
                 </div>
-                <Show
-                  when={translatedList().length > 0}
-                  fallback={
-                    <div class="pane-meta" style={{ padding: '6px 8px' }}>
-                      Translate verses as you study—each confirmed verse appears here.
-                    </div>
-                  }
+              }
+            >
+              <For each={translatedList()}>
+                {(item) => (
+                  <button
+                    type="button"
+                    class={`dropdown-item ${item.verseId === props.activeVerseId ? 'active' : ''}`}
+                    onClick={() => {
+                      props.onJumpVerse(item.verseId);
+                      closeCatalogPopover();
+                    }}
+                  >
+                    <span class="dropdown-item-label">
+                      {item.reference}
+                      <Show when={item.notes.length > 0}>
+                        {' '}· {item.notes.length} note{item.notes.length === 1 ? '' : 's'}
+                      </Show>
+                    </span>
+                    <span class="dropdown-item-desc" style={{ 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }}>
+                      {item.text}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </Show>
+            <Show when={props.onToggleReaderView}>
+              <div class="dropdown-divider" />
+              <div style={{ padding: '2px 4px 4px' }}>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-primary"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    if (!props.isReaderView) props.onToggleReaderView?.();
+                    closeCatalogPopover();
+                  }}
                 >
-                  <For each={translatedList()}>
-                    {(item) => (
-                      <button
-                        type="button"
-                        class={`dropdown-item ${item.verseId === props.activeVerseId ? 'active' : ''}`}
-                        onClick={() => {
-                          props.onJumpVerse(item.verseId);
-                          setShowCatalog(false);
-                        }}
-                      >
-                        <span class="dropdown-item-label">
-                          {item.reference}
-                          <Show when={item.notes.length > 0}>
-                            {' '}· {item.notes.length} note{item.notes.length === 1 ? '' : 's'}
-                          </Show>
-                        </span>
-                        <span class="dropdown-item-desc" style={{ 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis' }}>
-                          {item.text}
-                        </span>
-                      </button>
-                    )}
-                  </For>
-                </Show>
-                <div class="dropdown-divider" />
-                <div style={{ display: 'flex', gap: '4px', padding: '4px 6px' }}>
-                  <button
-                    type="button"
-                    class="btn btn-xs"
-                    style={{ flex: 1 }}
-                    onClick={() => {
-                      exportTranslation('md');
-                      setShowCatalog(false);
-                    }}
-                  >
-                    <Download size={11} /> Export .md
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs"
-                    style={{ flex: 1 }}
-                    onClick={() => {
-                      exportTranslation('json');
-                      setShowCatalog(false);
-                    }}
-                  >
-                    JSON
-                  </button>
-                </div>
-                <Show when={isTauriDesktop()}>
-                  <div class="pane-meta" style={{ padding: '2px 8px 4px', 'font-size': '0.67rem' }}>
-                    Auto-synced to your Markdown Vault (My Translation.md)
-                  </div>
-                </Show>
+                  <BookOpen size={12} /> Open My Translation View
+                </button>
+              </div>
+            </Show>
+            <div class="dropdown-divider" />
+            <div style={{ display: 'flex', gap: '4px', padding: '4px 6px' }}>
+              <button
+                type="button"
+                class="btn btn-xs"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  exportTranslation('md');
+                  closeCatalogPopover();
+                }}
+              >
+                <Download size={11} /> Export .md
+              </button>
+              <button
+                type="button"
+                class="btn btn-xs"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  exportTranslation('json');
+                  closeCatalogPopover();
+                }}
+              >
+                JSON
+              </button>
+            </div>
+            <Show when={isTauriDesktop()}>
+              <div class="pane-meta" style={{ padding: '2px 8px 4px', 'font-size': '0.67rem' }}>
+                Auto-synced to your Markdown Vault (My Translation.md)
               </div>
             </Show>
           </div>

@@ -505,7 +505,7 @@ export interface IiifManuscript {
 
 export type IiifManuscriptIndex = Record<string, IiifManuscript>;
 
-export type BrowseMode = 'single' | 'multi' | 'interlinear';
+export type BrowseMode = 'single' | 'multi' | 'interlinear' | 'translation';
 export interface RegisterStat {
   register: string;
   count: number;

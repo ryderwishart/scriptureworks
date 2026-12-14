@@ -50,6 +50,7 @@ import {
 import { SmartAutocomplete } from './components/SmartAutocomplete';
 import { SyntaxViewer } from './components/SyntaxViewer';
 import { ToolModals } from './components/ToolModals';
+import { MyTranslationView } from './components/MyTranslationView';
 import { TranslationStudio, buildTranslationMarkdown } from './components/TranslationStudio';
 import { VersionSelect } from './components/VersionSelect';
 import { Badge, EmptyState, Kbd, SegmentTabs } from './components/ui';
@@ -245,6 +246,8 @@ export function App() {
   const [showHistory, setShowHistory] = createSignal(false);
 
   const [chapterView, setChapterView] = createSignal<ChapterView | null>(null);
+  const [origChapterView, setOrigChapterView] = createSignal<ChapterView | null>(null);
+  const [transEditTick, setTransEditTick] = createSignal(0);
   const [parallelVerses, setParallelVerses] = createSignal<VerseView[]>([]);
   const [pinnedFreeTranslations, setPinnedFreeTranslations] = createSignal<PinnedFreeTranslation[]>(
     loadPinnedFreeTranslations()
@@ -459,6 +462,11 @@ export function App() {
         }
         if (activeModal() !== null) return;
         if (ctxPopoverRef?.matches(':popover-open')) return;
+        try {
+          if (document.querySelector('[popover]:popover-open, [popover].\\:popover-open')) return;
+        } catch {
+          if (document.getElementById('trans-catalog-popover')?.matches(':popover-open')) return;
+        }
         e.preventDefault();
         cmdInputRef?.focus();
         cmdInputRef?.select();
@@ -618,18 +626,29 @@ export function App() {
         null;
       setOrigActiveVerse(origMatch);
 
-      const ch = await engineClient.getChapter(sv, book, chapter, opts);
+      const needOrigCh = sv !== origCode;
+      const [ch, origCh] = await Promise.all([
+        engineClient.getChapter(sv, book, chapter, opts),
+        needOrigCh ? engineClient.getChapter(origCode, book, chapter, opts) : Promise.resolve(null),
+      ]);
       if (gen !== browseSyncGen) return;
-      if (ch && ch.verses.length > 0) {
-        setChapterView(ch);
-      } else {
-        const fallback = book <= 39 ? 'WLC' : 'N1904';
-        const ch2 =
-          (await engineClient.getChapter(fallback, book, chapter, opts)) ??
-          (await engineClient.getChapter('BSB', book, chapter, opts));
+      let resolvedCh = ch;
+      if (!resolvedCh || resolvedCh.verses.length === 0) {
+        resolvedCh =
+          origCh && origCh.verses.length > 0
+            ? origCh
+            : (await engineClient.getChapter(origCode, book, chapter, opts)) ??
+              (await engineClient.getChapter('BSB', book, chapter, opts));
         if (gen !== browseSyncGen) return;
-        setChapterView(ch2);
       }
+      setChapterView(resolvedCh);
+      const resolvedOrig =
+        resolvedCh?.pack_code === origCode
+          ? resolvedCh
+          : origCh && origCh.verses.length > 0
+          ? origCh
+          : resolvedCh;
+      setOrigChapterView(resolvedOrig ?? null);
     })();
   });
 
@@ -1197,6 +1216,7 @@ export function App() {
                 { value: 'single', label: 'Single' },
                 { value: 'multi', label: 'Parallel' },
                 { value: 'interlinear', label: 'Interlinear' },
+                { value: 'translation', label: 'Mine', title: 'My Translation — view your own translation front and centre' },
               ]}
             />
 
@@ -1820,9 +1840,42 @@ export function App() {
                   linkedOrigTokenIds={linkedOrigTokenIds()}
                   onHoverOrigToken={(packCode, tokenId) => scheduleHoverInspect(packCode, tokenId)}
                   onHighlightLinkedOrigTokens={(ids) => setLinkedOrigTokenIds(new Set(ids))}
+                  isReaderView={browseMode() === 'translation'}
+                  onToggleReaderView={() =>
+                    setBrowseMode((m) => (m === 'translation' ? 'multi' : 'translation'))
+                  }
+                  editRequestTick={transEditTick()}
                 />
               </Show>
 
+              <Show
+                when={browseMode() !== 'translation'}
+                fallback={
+                  <MyTranslationView
+                    origChapter={origChapterView() ?? chapterView()}
+                    store={translationStore()}
+                    activeVerseId={activeVerseId()}
+                    hoveredOrigTokenKey={hoveredKey()}
+                    linkedOrigTokenIds={linkedOrigTokenIds()}
+                    onSelectVerse={(vid, openEditor) => {
+                      setActiveVerseId(vid);
+                      if (openEditor) {
+                        setShowTranslationStudio(true);
+                        setTranslationCollapsed(false);
+                        try {
+                          localStorage.setItem('sw-trans-visible', '1');
+                          localStorage.setItem('sw-trans-collapsed', '0');
+                        } catch {}
+                        setTransEditTick((t) => t + 1);
+                      }
+                    }}
+                    onJumpVerse={jumpToVerseSmart}
+                    onHoverOrigToken={(packCode, tokenId) => scheduleHoverInspect(packCode, tokenId)}
+                    onHighlightLinkedOrigTokens={(ids) => setLinkedOrigTokenIds(new Set(ids))}
+                    onContextMenuToken={openContextMenu}
+                  />
+                }
+              >
               {/* MULTI-VERSION PARALLEL MODE */}
               <Show when={browseMode() === 'multi'}>
                 <div style={{ 'margin-bottom': '16px' }}>
@@ -2086,6 +2139,7 @@ export function App() {
                     </For>
                   </div>
                 )}
+              </Show>
               </Show>
             </div>
           </section>
