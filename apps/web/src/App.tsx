@@ -82,6 +82,7 @@ import {
 } from './worker/freeBibleApi';
 import {
   chaptersInBook,
+  formatTokenAfter,
   packVerseId,
   unpackVerseId,
   type ActiveModal,
@@ -1956,7 +1957,7 @@ export function App() {
                                         >
                                           {tok.surface}
                                         </span>
-                                        {tok.after}
+                                        {formatTokenAfter(vv.language, tok.after)}
                                       </>
                                     );
                                   }}
@@ -2076,7 +2077,7 @@ export function App() {
                                           >
                                             {tok.surface}
                                           </span>
-                                          {tok.after}
+                                          {formatTokenAfter(vv.language, tok.after)}
                                         </>
                                       );
                                     }}

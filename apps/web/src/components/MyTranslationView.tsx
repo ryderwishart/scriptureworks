@@ -3,6 +3,7 @@ import { Download, Eye, EyeOff, Feather, Pencil, Plus } from 'lucide-solid';
 import { Badge, SegmentTabs } from './ui';
 import { exportTranslationFile, tokenizeTranslation } from './TranslationStudio';
 import {
+  formatTokenAfter,
   unpackVerseId,
   type ChapterView,
   type TokenView,
@@ -112,7 +113,7 @@ export function MyTranslationView(props: MyTranslationViewProps) {
                 >
                   {tok.surface}
                 </span>
-                {tok.after}
+                {formatTokenAfter(vv.language, tok.after)}
               </>
             );
           }}

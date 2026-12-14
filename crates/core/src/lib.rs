@@ -1057,13 +1057,16 @@ fn build_verse_view(
         let t = tid as usize;
         let raw_surf = pack.s(pack.data.surface_ids[t]);
         let surf = format_surface(pack, raw_surf, opts);
-        let after = pack.s(pack.data.after_ids[t]);
+        let after = crate::pack::normalize_token_after(
+            &pack.data.manifest.language,
+            pack.s(pack.data.after_ids[t]),
+        );
         plain.push_str(&surf);
-        plain.push_str(after);
+        plain.push_str(&after);
         tokens.push(TokenView {
             token_id: tid,
             surface: surf,
-            after: after.to_string(),
+            after: after.into_owned(),
             lemma: pack.s(pack.data.lemma_ids[t]).to_string(),
             gloss: pack.s(pack.data.gloss_ids[t]).to_string(),
             morph_code: pack.s(pack.data.morph_code_ids[t]).to_string(),

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use roaring::RoaringBitmap;
 use serde::{Deserialize, Serialize};
@@ -194,13 +195,41 @@ impl TextPack {
     pub fn verse_text(&self, verse_id: VerseId) -> Option<String> {
         let &vidx = self.verse_lookup.get(&verse_id)?;
         let span = self.data.verses[vidx as usize];
+        let lang = self.data.manifest.language.as_str();
         let mut out = String::new();
         for tid in span.token_start..(span.token_start + span.token_len as u32) {
             out.push_str(self.s(self.data.surface_ids[tid as usize]));
-            out.push_str(self.s(self.data.after_ids[tid as usize]));
+            let after = normalize_token_after(lang, self.s(self.data.after_ids[tid as usize]));
+            out.push_str(&after);
         }
         Some(out.trim_end().to_string())
     }
+}
+
+/// Normalize MACULA `@after` separators so post-punctuation spaces are preserved idempotently
+/// while unspaced morpheme joins and maqaf hyphens remain intact.
+pub fn normalize_token_after<'a>(language: &str, raw_after: &'a str) -> Cow<'a, str> {
+    if matches!(language, "grc" | "el" | "greek") {
+        if raw_after.is_empty() || raw_after.ends_with(char::is_whitespace) {
+            return Cow::Borrowed(raw_after);
+        }
+        if raw_after == "—" {
+            return Cow::Borrowed(" — ");
+        }
+        return Cow::Owned(format!("{raw_after} "));
+    }
+    if matches!(language, "heb" | "hbo" | "he" | "hebrew") {
+        return match raw_after {
+            "" | " " | "־" | "׃" => Cow::Borrowed(raw_after),
+            "׀" => Cow::Borrowed(" ׀ "),
+            "ס" => Cow::Borrowed(" ס "),
+            "פ" => Cow::Borrowed(" פ "),
+            "׃ס" => Cow::Borrowed("׃ ס"),
+            "׃פ" => Cow::Borrowed("׃ פ"),
+            _ => Cow::Borrowed(raw_after),
+        };
+    }
+    Cow::Borrowed(raw_after)
 }
 
 /// Structured lexicon entry (UBS SDGNT/SDBH, Abbott-Smith, etc.).
@@ -818,5 +847,84 @@ impl StringInterner {
         self.strings.push(s.to_string());
         self.map.insert(s.to_string(), id);
         id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_greek_after_spacing_and_idempotency() {
+        let cases = [
+            ("", ""),
+            (" ", " "),
+            (",", ", "),
+            (".", ". "),
+            ("·", "· "),
+            (";", "; "),
+            ("’", "’ "),
+            ("—", " — "),
+        ];
+        for (raw, expected) in cases {
+            let once = normalize_token_after("grc", raw);
+            assert_eq!(once.as_ref(), expected, "raw={raw:?}");
+            let twice = normalize_token_after("grc", once.as_ref());
+            assert_eq!(twice.as_ref(), expected, "idempotency failed for {raw:?}");
+        }
+    }
+
+    #[test]
+    fn normalize_hebrew_after_spacing_and_idempotency() {
+        let cases = [
+            ("", ""),
+            (" ", " "),
+            ("־", "־"),
+            ("׃", "׃"),
+            ("׀", " ׀ "),
+            ("ס", " ס "),
+            ("פ", " פ "),
+            ("׃ס", "׃ ס"),
+            ("׃פ", "׃ פ"),
+        ];
+        for (raw, expected) in cases {
+            let once = normalize_token_after("heb", raw);
+            assert_eq!(once.as_ref(), expected, "raw={raw:?}");
+            let twice = normalize_token_after("heb", once.as_ref());
+            assert_eq!(twice.as_ref(), expected, "idempotency failed for {raw:?}");
+        }
+    }
+
+    #[test]
+    fn real_packs_john_3_16_and_gen_1_5_spacing() {
+        let decode_pack = |rel: &str| -> Option<TextPack> {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
+            if !path.exists() {
+                return None;
+            }
+            let compressed = std::fs::read(&path).unwrap();
+            let raw = if compressed.starts_with(b"SPK1") {
+                compressed
+            } else {
+                zstd::decode_all(compressed.as_slice()).unwrap()
+            };
+            Some(TextPack::from_bytes(&raw).unwrap())
+        };
+
+        if let Some(pack) = decode_pack("../../apps/web/public/packs/n1904.spack") {
+            let jhn_3_16 = pack.verse_text(VerseId::new(43, 3, 16)).unwrap();
+            assert_eq!(
+                jhn_3_16,
+                "Οὕτως γὰρ ἠγάπησεν ὁ Θεὸς τὸν κόσμον, ὥστε τὸν Υἱὸν τὸν μονογενῆ ἔδωκεν, ἵνα πᾶς ὁ πιστεύων εἰς αὐτὸν μὴ ἀπόληται ἀλλ’ ἔχῃ ζωὴν αἰώνιον."
+            );
+            let mat_9_6 = pack.verse_text(VerseId::new(40, 9, 6)).unwrap();
+            assert!(mat_9_6.contains("ἁμαρτίας — τότε"), "mat_9_6={mat_9_6}");
+        }
+
+        if let Some(pack) = decode_pack("../../apps/web/public/packs/wlc.spack") {
+            let gen_1_5 = pack.verse_text(VerseId::new(1, 1, 5)).unwrap();
+            assert!(gen_1_5.contains("אֱלֹהִ֤ים ׀ לָאוֹר֙"), "gen_1_5={gen_1_5}");
+            assert!(!gen_1_5.contains("עַל ־"), "maqaf should remain unspaced");
+        }
     }
 }

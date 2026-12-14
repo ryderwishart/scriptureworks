@@ -348,6 +348,7 @@ fn compile_macula_greek(path: &Path) -> Result<TextPackData, Box<dyn std::error:
         let text = row.get("text");
         let after_raw = row.get_raw("after", " ");
         let after = if after_raw.is_empty() { " " } else { after_raw };
+        let norm_after = scriptureworks_core::pack::normalize_token_after("grc", after);
         let lemma = row.get("lemma");
         let gloss = {
             let g = row.get("gloss");
@@ -382,7 +383,7 @@ fn compile_macula_greek(path: &Path) -> Result<TextPackData, Box<dyn std::error:
         norm_ids.push(interner.intern(&norm_s));
         lemma_ids.push(interner.intern(lemma));
         norm_lemma_ids.push(interner.intern(&norm_l));
-        after_ids.push(interner.intern(after));
+        after_ids.push(interner.intern(norm_after.as_ref()));
         gloss_ids.push(interner.intern(gloss));
         morph_code_ids.push(interner.intern(morph));
         morph_bits.push(mb.0);
@@ -521,7 +522,8 @@ fn compile_macula_hebrew(path: &Path) -> Result<TextPackData, Box<dyn std::error
         norm_ids.push(interner.intern(&norm_s));
         lemma_ids.push(interner.intern(lemma));
         norm_lemma_ids.push(interner.intern(&norm_l));
-        after_ids.push(interner.intern(after_raw));
+        let norm_after = scriptureworks_core::pack::normalize_token_after("heb", after_raw);
+        after_ids.push(interner.intern(norm_after.as_ref()));
         gloss_ids.push(interner.intern(gloss));
         morph_code_ids.push(interner.intern(morph));
         morph_bits.push(mb.0);

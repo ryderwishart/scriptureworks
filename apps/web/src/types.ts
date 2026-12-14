@@ -1225,3 +1225,33 @@ export function unpackVerseId(v: number): { book: number; chapter: number; verse
 export function packVerseId(book: number, chapter: number, verse: number): number {
   return (((book & 0x7f) << 25) | ((chapter & 0x1ff) << 16) | ((verse & 0x1ff) << 7)) >>> 0;
 }
+
+/**
+ * Idempotently normalize MACULA `@after` separators so Greek punctuation and elided
+ * apostrophes/em-dashes and Hebrew paseq/paragraph markers get proper spacing while
+ * Hebrew morpheme joins (`""`) and maqaf hyphens (`"־"`) remain unspaced.
+ */
+export function formatTokenAfter(language: string, after: string): string {
+  if (language === 'grc' || language === 'el' || language === 'greek') {
+    if (!after || /\s$/.test(after)) return after;
+    if (after === '—') return ' — ';
+    return `${after} `;
+  }
+  if (language === 'heb' || language === 'hbo' || language === 'he' || language === 'hebrew') {
+    switch (after) {
+      case '׀':
+        return ' ׀ ';
+      case 'ס':
+        return ' ס ';
+      case 'פ':
+        return ' פ ';
+      case '׃ס':
+        return '׃ ס';
+      case '׃פ':
+        return '׃ פ';
+      default:
+        return after;
+    }
+  }
+  return after;
+}
