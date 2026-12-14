@@ -285,6 +285,22 @@ export function buildPages() {
   </div>
 </section>
 
+<section class="w98-window tour-window" aria-labelledby="tour-h2">
+  <div class="w98-titlebar alt-y2k">
+    <div class="w98-title-left">
+      <span aria-hidden="true">▶</span>
+      <span class="w98-title-text" id="tour-h2">One verse, every angle — a 49-second tour of John 3:16</span>
+    </div>
+  </div>
+  <div class="w98-body">
+    <video class="tour-video" autoplay muted loop playsinline preload="auto" controls
+      poster="/media/tour-v1.jpg" width="1280" height="720"
+      aria-label="Silent 49-second screen tour: the Greek text of John 3:16, word study, thematic formations graph, Church Fathers, atlas, phrasing outline and instant search">
+      <source src="/media/tour-v1.mp4" type="video/mp4">
+    </video>
+  </div>
+</section>
+
 <section class="w98-window" aria-labelledby="why-tribute-h2">
   <div class="w98-titlebar">
     <div class="w98-title-left">

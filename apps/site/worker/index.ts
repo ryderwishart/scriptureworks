@@ -46,9 +46,35 @@ export default {
       return assetResponse;
     }
 
+    // Safari and iOS only play <video> from servers that answer byte-range requests with 206.
+    if (url.pathname.startsWith('/media/') && assetResponse.status === 200) {
+      return applyHeaders(await withByteRange(request, assetResponse), url.pathname);
+    }
+
     return applyHeaders(assetResponse, url.pathname);
   },
 };
+
+async function withByteRange(request: Request, response: Response): Promise<Response> {
+  const headers = new Headers(response.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') ?? '');
+  if (!match || (match[1] === '' && match[2] === '')) {
+    return new Response(response.body, { status: 200, headers });
+  }
+  const body = await response.arrayBuffer();
+  const size = body.byteLength;
+  // "bytes=-N" means the last N bytes; otherwise start-end with an open end allowed.
+  const start = match[1] === '' ? Math.max(0, size - Number(match[2])) : Number(match[1]);
+  const end = match[1] === '' || match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+  if (start > end || start >= size) {
+    headers.set('Content-Range', `bytes */${size}`);
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  headers.set('Content-Length', String(end - start + 1));
+  return new Response(body.slice(start, end + 1), { status: 206, headers });
+}
 
 function applyHeaders(response: Response, pathname: string): Response {
   const headers = new Headers(response.headers);
@@ -68,7 +94,7 @@ function applyHeaders(response: Response, pathname: string): Response {
   } else if (pathname.startsWith('/updates/ui/') || pathname.startsWith('/updates/native/')) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     headers.set('Access-Control-Allow-Origin', '*');
-  } else if (pathname.startsWith('/app/assets/') || pathname.endsWith('.spack') || pathname.endsWith('.wasm')) {
+  } else if (pathname.startsWith('/media/') || pathname.startsWith('/app/assets/') || pathname.endsWith('.spack') || pathname.endsWith('.wasm')) {
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   } else if (pathname.startsWith('/packs/') && pathname.endsWith('.json')) {
     headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');

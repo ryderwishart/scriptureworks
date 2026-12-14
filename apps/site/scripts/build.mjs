@@ -323,6 +323,8 @@ function main() {
   // 2. Copy static site CSS & JS
   fs.copyFileSync(path.join(siteRoot, 'src/styles.css'), path.join(outDir, 'site.css'));
   fs.copyFileSync(path.join(siteRoot, 'src/site.js'), path.join(outDir, 'site.js'));
+  // Homepage tour video + poster (versioned filenames, cached immutably by the worker)
+  copyDir(path.join(siteRoot, 'src/media'), path.join(outDir, 'media'));
 
   // 2b. Copy signed OTA updates directory (updates-dist -> dist/updates) if present
   const updatesDist = path.join(repoRoot, 'updates-dist');
