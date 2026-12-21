@@ -12,3 +12,6 @@ packs/*.spack
 *.log
 .keys/
 updates-dist/
+
+# Glance memory
+.glance/
