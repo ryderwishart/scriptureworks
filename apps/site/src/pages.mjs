@@ -68,7 +68,7 @@ export const SHARE_SECTION_HTML = `
 </section>
 `;
 
-export function buildPages(installers = {}) {
+export function buildPages({ history = [], ...installers } = {}) {
   function installerLink(format, label, primary = true) {
     const asset = installers[format];
     return `<a class="w98-btn ${primary ? 'primary' : ''}" data-format="${format}" data-label="${label}"
@@ -898,7 +898,7 @@ ${SHARE_SECTION_HTML}
       slug: 'download',
       file: 'download/index.html',
       navKey: 'download',
-      windowTitle: 'Setup.exe — Download ScriptureWorks for Windows, macOS & Offline Web',
+      windowTitle: 'ScriptureWorks — Web app & desktop downloads',
       address: 'https://scriptureworks.app/download/',
       title: 'Download ScriptureWorks — Free Windows (.exe / .msi), macOS DMG & Offline Web App',
       description:
@@ -909,19 +909,34 @@ ${SHARE_SECTION_HTML}
   <div class="w98-titlebar">
     <div class="w98-title-left">
       <span aria-hidden="true">💿</span>
-      <span class="w98-title-text">ScriptureWorks_Setup.exe — Windows, macOS &amp; Offline Web Downloads</span>
+      <span class="w98-title-text">ScriptureWorks — Web app &amp; desktop downloads</span>
     </div>
   </div>
   <div class="w98-body">
     <div class="w98-paper">
       <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Download</li></ol></nav>
+      <div class="sticker-row">
+        <span class="pop-sticker lime">✦ Free Download</span>
+        <span class="pop-sticker cyan">Windows 10/11</span>
+        <span class="pop-sticker cyan">macOS 12+</span>
+        <span class="pop-sticker pink">Offline PWA</span>
+        <span class="pop-sticker lavender">MIT Open Source</span>
+      </div>
       <h1 id="dl-h1">Download ScriptureWorks</h1>
-      <p class="lead">Study offline with the free desktop app, or start in your browser.</p>
 
+      <article class="web-launch" id="browser">
+        <div>
+          <h2>Web app <span class="pick" hidden></span></h2>
+          <p>Start studying in your browser. No installation required.</p>
+        </div>
+        <a class="w98-btn primary" href="/app/">Open web app →</a>
+      </article>
+
+      <h2>Desktop installers</h2>
       <div class="installer-list">
         <article class="w98-groupbox white" id="windows">
           <div>
-            <h2>Windows <span class="pick" hidden>✓ Recommended</span></h2>
+            <h3>Windows <span class="pick" hidden></span></h3>
             <p>Windows 10 or 11 · 64-bit (x64)</p>
           </div>
           <div class="btn-row">
@@ -931,27 +946,40 @@ ${SHARE_SECTION_HTML}
         </article>
         <article class="w98-groupbox white" id="app-store">
           <div>
-            <h2>macOS <span class="pick" hidden>✓ Recommended</span></h2>
+            <h3>macOS <span class="pick" hidden></span></h3>
             <p>macOS 12 or later · Apple silicon (M-series)</p>
           </div>
           <div class="btn-row">${installerLink('dmg', 'Download .dmg')}</div>
         </article>
-        <article class="w98-groupbox white" id="browser">
-          <div>
-            <h2>Web app <span class="pick" hidden>✓ Recommended</span></h2>
-            <p>Intel Macs, Linux, Chromebooks, tablets and phones</p>
-          </div>
-          <div class="btn-row"><a class="w98-btn" href="/app/">Open web app</a></div>
-        </article>
       </div>
+
+      <details class="w98-faq download-archive">
+        <summary>All downloads &amp; previous versions</summary>
+        <div class="faq-answer">
+          <div class="table-wrap" hidden>
+            <table aria-label="Desktop installers by release">
+              <thead><tr><th>Release</th><th>Windows x64</th><th>Mac (Apple silicon)</th></tr></thead>
+              <tbody id="release-list" data-history='${JSON.stringify(history)}'></tbody>
+            </table>
+          </div>
+          <a href="${GITHUB_URL}/releases">See all releases and notes on GitHub ↗</a>
+        </div>
+      </details>
       <p id="legacy-installers"${Object.values(installers).some(asset => !asset.url.includes('_' + asset.tag.slice(1) + '_')) ? '' : ' hidden'}>
-        Earlier downloads show the release number here, but the installer and desktop app may still say 0.1.3.</p>
-      <p>On a Mac? Check <strong>Apple menu → About This Mac</strong> for your chip.
-        On Windows, choose the .exe for personal use or the MSI for managed installations.</p>
-      <h2>Do I need to download again?</h2>
-      <p>For interface and study data updates, choose <strong>Update &amp; Restart</strong> in ScriptureWorks.
-        To check your installed desktop app and interface versions, click the version number in the status bar.
-        The interface can be newer than the desktop app.</p>
+        The buttons show release numbers. Older installers may still say 0.1.3.</p>
+      <div class="faq-list">
+        <details class="w98-faq">
+          <summary>Which installer should I choose?</summary>
+          <div class="faq-answer">On a Mac? Check <strong>Apple menu → About This Mac</strong> for your chip. If it says Intel, use the web app.
+            On Windows, choose the .exe for personal use or the MSI for managed installations.</div>
+        </details>
+        <details class="w98-faq">
+          <summary>Do I need to download again?</summary>
+          <div class="faq-answer">For interface and study data updates, choose <strong>Update &amp; Restart</strong> in ScriptureWorks.
+            To check your installed desktop app and interface versions, click the version number in the status bar.
+            The interface can be newer than the desktop app.</div>
+        </details>
+      </div>
       <p>ScriptureWorks is open source under the MIT license. <a href="${GITHUB_URL}">View source code</a></p>
 
       <h2 id="review" style="margin-top:20px;">Love ScriptureWorks? Leave a Review or Star! <span class="sparkle" aria-hidden="true">✦</span></h2>

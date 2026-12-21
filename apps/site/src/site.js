@@ -104,9 +104,34 @@
 
 // Keep every format available even when the browser hides processor details.
 if (document.querySelector('.installer-list')) {
+  const list = document.getElementById('release-list');
+  function showHistory(releases) {
+    if (!releases?.length) return;
+    list.replaceChildren();
+    for (const release of releases) {
+      const row = list.insertRow();
+      row.insertCell().textContent = release.tag;
+      for (const formats of [['exe', 'msi'], ['dmg']]) {
+        const cell = row.insertCell();
+        for (const format of formats) {
+          if (!release[format]) continue;
+          const link = document.createElement('a');
+          link.href = release[format];
+          link.textContent = '.' + format;
+          link.setAttribute('aria-label', `Download ${release.tag} .${format}`);
+          cell.append(link);
+        }
+        if (!cell.childElementCount) cell.textContent = '—';
+      }
+    }
+    list.closest('.table-wrap').hidden = false;
+  }
+  showHistory(JSON.parse(list.dataset.history));
+
   fetch('/api/installers')
     .then(response => response.ok ? response.json() : {})
     .then(installers => {
+      showHistory(installers.history);
       const links = document.querySelectorAll('[data-format]');
       for (const link of links) {
         const asset = installers[link.dataset.format];
@@ -136,8 +161,13 @@ if (document.querySelector('.installer-list')) {
         if (!hints?.architecture) label = '✓ Mac detected · Check your chip';
       }
     }
+    const platformChoice = new URLSearchParams(location.search).get('platform');
+    if (platformChoice === 'windows' || platformChoice === 'macos') {
+      target = platformChoice === 'windows' ? 'windows' : 'app-store';
+      label = '✓ Selected';
+    }
     const row = document.getElementById(target);
-    if (!location.hash) row.parentElement.prepend(row);
+    if (target !== 'browser' && !location.hash) row.parentElement.prepend(row);
     row.classList.add('recommended');
     const pick = row.querySelector('.pick');
     pick.textContent = label;

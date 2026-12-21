@@ -1,5 +1,6 @@
 import { loadInstallers } from '../src/installers.mjs';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,6 +16,12 @@ const siteRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(siteRoot, '../..');
 const webDist = path.join(repoRoot, 'apps/web/dist');
 const outDir = path.join(siteRoot, 'dist');
+
+// Keep cached scripts and styles in sync with the generated HTML.
+const assetVersion = createHash('sha256')
+  .update(fs.readFileSync(path.join(siteRoot, 'src/styles.css')))
+  .update(fs.readFileSync(path.join(siteRoot, 'src/site.js')))
+  .digest('hex').slice(0, 12);
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -91,7 +98,7 @@ function renderLayout(page, allPages) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&family=Ezra+SIL:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/site.css?v=${assetVersion}">
   ${jsonLdTags}
 </head>
 <body>
@@ -116,11 +123,11 @@ function renderLayout(page, allPages) {
         <span class="desk-icon-box" aria-hidden="true">✍</span>
         <span>SermonPrep.doc</span>
       </a>
-      <a class="desk-icon" href="/download/#windows">
+      <a class="desk-icon" href="/download/?platform=windows">
         <span class="desk-icon-box" aria-hidden="true">🪟<span class="desk-icon-badge">WIN</span></span>
         <span>Setup_Win.exe</span>
       </a>
-      <a class="desk-icon" href="/download/#app-store">
+      <a class="desk-icon" href="/download/?platform=macos">
         <span class="desk-icon-box" aria-hidden="true">💿<span class="desk-icon-badge">MAC</span></span>
         <span>Install_Mac.dmg</span>
       </a>
@@ -226,7 +233,7 @@ function renderLayout(page, allPages) {
     </div>
   </div>
 
-  <script defer src="/site.js"></script>
+  <script defer src="/site.js?v=${assetVersion}"></script>
 </body>
 </html>`;
 }

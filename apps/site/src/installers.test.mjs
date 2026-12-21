@@ -17,6 +17,9 @@ test('resolve each installer independently, including historical filenames', () 
     { ...release('v0.1.16', exe), draft: true },
     release('ancient-packs-v1', dmg),
   ]);
+  assert.deepEqual(selected.history.map(row => row.tag), ['v0.1.14', 'v0.1.9']);
+  assert.equal(selected.history[0].dmg, undefined);
+  assert.equal(selected.history[1].dmg, selected.dmg.url);
   assert.equal(selected.exe.tag, 'v0.1.14');
   assert.equal(selected.msi.tag, 'v0.1.14');
   assert.equal(selected.dmg.tag, 'v0.1.9');

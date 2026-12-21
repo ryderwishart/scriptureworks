@@ -1038,9 +1038,10 @@ pre code {
 .installer-list {
   display: grid;
   gap: 10px;
-  margin: 18px 0;
+  margin: 0 0 12px;
 }
 
+.web-launch,
 .installer-list article {
   display: flex;
   flex-wrap: wrap;
@@ -1056,15 +1057,23 @@ pre code {
   outline: 2px solid #000080;
 }
 
-.installer-list article :is(h2, p, .btn-row) {
+.web-launch p,
+.installer-list article :is(h3, p, .btn-row) {
   margin: 0;
 }
 
-.installer-list article h2 {
+.web-launch h2,
+.installer-list article h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--w98-navy);
   font-size: 20px;
   margin-bottom: 4px;
 }
 
+.web-launch .pick,
 .installer-list .pick {
   background: var(--pop-lime);
   color: #111;
@@ -1074,6 +1083,40 @@ pre code {
   display: inline-block;
 }
 
+.web-launch .pick[hidden],
 .installer-list .pick[hidden] {
   display: none;
+}
+
+.web-launch {
+  background: linear-gradient(110deg, #000080, #1a63b4);
+  box-shadow: var(--bevel-out);
+  color: white;
+  margin: 16px 0 22px;
+}
+
+.web-launch h2 {
+  color: white;
+  font-size: 23px;
+}
+
+.web-launch .w98-btn {
+  padding: 10px 20px;
+  font-size: 15px;
+}
+
+.download-archive td a {
+  display: inline-block;
+  margin-right: 12px;
+  font-weight: bold;
+}
+
+.download-archive th {
+  white-space: normal;
+}
+
+#legacy-installers {
+  font-size: 12px;
+  color: #484848;
+  margin: 8px 0;
 }
