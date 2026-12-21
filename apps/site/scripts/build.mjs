@@ -1,3 +1,4 @@
+import { loadInstallers } from '../src/installers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,7 +120,7 @@ function renderLayout(page, allPages) {
         <span class="desk-icon-box" aria-hidden="true">🪟<span class="desk-icon-badge">WIN</span></span>
         <span>Setup_Win.exe</span>
       </a>
-      <a class="desk-icon" href="/download/">
+      <a class="desk-icon" href="/download/#app-store">
         <span class="desk-icon-box" aria-hidden="true">💿<span class="desk-icon-badge">MAC</span></span>
         <span>Install_Mac.dmg</span>
       </a>
@@ -295,7 +296,7 @@ function generateOgSvg() {
 </svg>`;
 }
 
-function main() {
+async function main() {
   fs.rmSync(outDir, { recursive: true, force: true });
   ensureDir(outDir);
 
@@ -333,7 +334,12 @@ function main() {
   }
 
   // 3. Render all SEO HTML pages
-  const pages = buildPages();
+  // Preserve direct links without JavaScript or during a release API outage.
+  const installers = await loadInstallers(process.env.GH_TOKEN).catch(error => {
+    console.warn('No installer snapshot available:', error.message);
+    return {};
+  });
+  const pages = buildPages(installers);
   for (const page of pages) {
     const html = renderLayout(page, pages);
     const dest = path.join(outDir, page.file);
@@ -432,4 +438,4 @@ Sitemap: ${SITE_URL}/sitemap.xml
   console.log(`Built ScriptureWorks unified site + web app (${pages.length} SEO pages + /app/ + /packs/) -> ${outDir}`);
 }
 
-main();
+await main();

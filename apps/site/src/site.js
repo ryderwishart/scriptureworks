@@ -101,3 +101,42 @@
     });
   });
 })();
+
+// Keep every format available even when the browser hides processor details.
+if (document.querySelector('.installer-list')) {
+  fetch('/api/installers')
+    .then(response => response.ok ? response.json() : {})
+    .then(installers => {
+      for (const link of document.querySelectorAll('[data-format]')) {
+        const asset = installers[link.dataset.format];
+        if (!asset) continue;
+        link.href = asset.url;
+        link.textContent = link.dataset.label + ' · ' + asset.tag;
+      }
+    })
+    .catch(() => {}); // The static page already contains the last known links.
+
+  async function recommend() {
+    const { userAgent, userAgentData, maxTouchPoints } = navigator;
+    const platform = userAgentData?.platform || navigator.platform || userAgent;
+    let target = 'browser';
+    let label = '✓ Recommended';
+    if (!/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) && !userAgentData?.mobile) {
+      if (/^Win/i.test(platform) && !/Win32; x86|Windows NT [^;]+; x86/i.test(userAgent)) {
+        target = 'windows';
+      } else if (/^Mac/i.test(platform) && maxTouchPoints < 2) {
+        // MacIntel is also reported by Apple silicon browsers.
+        const hints = await userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => null);
+        target = hints?.architecture === 'x86' ? 'browser' : 'app-store';
+        if (!hints?.architecture) label = '✓ Mac detected · Check your chip';
+      }
+    }
+    const row = document.getElementById(target);
+    if (!location.hash) row.parentElement.prepend(row);
+    row.classList.add('recommended');
+    const pick = row.querySelector('.pick');
+    pick.textContent = label;
+    pick.hidden = false;
+  }
+  recommend();
+}

@@ -1,3 +1,5 @@
+import { loadInstallers } from '../src/installers.mjs';
+
 interface Env {
   ASSETS: Fetcher;
 }
@@ -16,6 +18,22 @@ export default {
     if (url.pathname === '/app') {
       url.pathname = '/app/';
       return Response.redirect(url.toString(), 308);
+    }
+
+    // Refresh links after release jobs finish, independently of the site deploy.
+    if (url.pathname === '/api/installers') {
+      const key = new Request(new URL('/api/installers', url.origin));
+      const cached = await caches.default.match(key);
+      if (cached) return cached;
+      try {
+        const response = Response.json(await loadInstallers(), {
+          headers: { 'Cache-Control': 'public, max-age=600' },
+        });
+        await caches.default.put(key, response.clone());
+        return response;
+      } catch {
+        return new Response('Release lookup unavailable', { status: 503 });
+      }
     }
 
     // Edge-cached proxy for Free Use Bible API (https://bible.helloao.org/api/*)

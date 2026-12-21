@@ -122,6 +122,7 @@ jobs:
 
       - name: Build unified SEO website, web app & /updates/ bundle
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SW_UI_VERSION: ${{ steps.meta.outputs.ui_version }}
         run: npm --prefix apps/site run build
 
@@ -144,7 +145,7 @@ jobs:
           FORCE_RELEASE: ${{ inputs.trigger_desktop_release }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          DESKTOP_VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("apps/desktop/src-tauri/tauri.conf.json","utf8")).version)')
+          DESKTOP_TAG=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '[.[] | .tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0] // empty')
           TAG="v${UI_VERSION}"
           SHOULD_RELEASE="false"
           REASON=""
@@ -152,12 +153,11 @@ jobs:
           if [ "$FORCE_RELEASE" = "true" ]; then
             SHOULD_RELEASE="true"
             REASON="manual trigger_desktop_release=true"
-          elif ! gh release view "v${DESKTOP_VERSION}" >/dev/null 2>&1; then
+          elif [ -z "$DESKTOP_TAG" ]; then
             SHOULD_RELEASE="true"
-            TAG="v${DESKTOP_VERSION}"
-            REASON="no GitHub Release exists yet for desktop version v${DESKTOP_VERSION}"
+            REASON="no desktop release exists yet"
           elif [ "$EVENT_NAME" = "push" ] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(crates/|apps/desktop/|Cargo\.toml|Cargo\.lock)'; then
+            if git diff --name-only HEAD~1 HEAD | grep -Eq '^(\.github/workflows/release-desktop\.yml|scripts/prepare-desktop-release\.mjs|crates/|apps/desktop/|Cargo\.toml|Cargo\.lock)'; then
               SHOULD_RELEASE="true"
               REASON="native Rust or desktop app files changed in this push"
             fi
@@ -172,5 +172,5 @@ jobs:
               gh workflow run release-desktop.yml --ref main -f platform=all -f release_tag="${TAG}"
             fi
           else
-            echo "Skipping desktop installer rebuild (no native changes and v${DESKTOP_VERSION} release exists; desktop users receive v${UI_VERSION} automatically via signed live OTA update)."
+            echo "Skipping desktop installer rebuild (no native changes and ${DESKTOP_TAG} release exists; desktop users receive v${UI_VERSION} automatically via signed live OTA update)."
           fi

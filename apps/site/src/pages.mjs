@@ -1,7 +1,6 @@
 export const SITE_URL = 'https://scriptureworks.app';
 export const CREATOR_URL = 'https://ryderwishart.com';
 export const GITHUB_URL = 'https://github.com/ryderwishart/scriptureworks';
-export const DMG_RELEASE_URL = 'https://github.com/ryderwishart/scriptureworks/releases/latest';
 export const SUPPORT_EMAIL = 'hello@scriptureworks.app';
 
 export const PACKS_CATALOG = [
@@ -69,7 +68,13 @@ export const SHARE_SECTION_HTML = `
 </section>
 `;
 
-export function buildPages() {
+export function buildPages(installers = {}) {
+  function installerLink(format, label, primary = true) {
+    const asset = installers[format];
+    return `<a class="w98-btn ${primary ? 'primary' : ''}" data-format="${format}" data-label="${label}"
+      href="${asset?.url ?? GITHUB_URL + '/releases'}">${asset ? label + ' · ' + asset.tag : 'Find .' + format + ' on GitHub'}</a>`;
+  }
+
   const softwareJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -897,7 +902,7 @@ ${SHARE_SECTION_HTML}
       address: 'https://scriptureworks.app/download/',
       title: 'Download ScriptureWorks — Free Windows (.exe / .msi), macOS DMG & Offline Web App',
       description:
-        'Download ScriptureWorks free for Windows 10/11 (.exe / .msi), macOS (Apple Silicon & Intel via Mac App Store or signed DMG), install the offline Web App (PWA), or build from MIT open-source code on GitHub.',
+        'Download ScriptureWorks free for Windows 10/11 (.exe / .msi), macOS (Apple Silicon DMG), install the offline Web App (PWA), or build from MIT open-source code on GitHub.',
       jsonLd: [softwareJsonLd],
       body: `
 <section class="w98-window" aria-labelledby="dl-h1">
@@ -910,56 +915,38 @@ ${SHARE_SECTION_HTML}
   <div class="w98-body">
     <div class="w98-paper">
       <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li aria-current="page">Download</li></ol></nav>
-      <div class="sticker-row">
-        <span class="pop-sticker lime">✦ Free Download</span>
-        <span class="pop-sticker cyan">Windows 10/11</span>
-        <span class="pop-sticker cyan">macOS 12+</span>
-        <span class="pop-sticker pink">Offline PWA</span>
-        <span class="pop-sticker lavender">MIT Open Source</span>
-      </div>
-      <h1 id="dl-h1">Get ScriptureWorks — Free Forever</h1>
-      <p class="lead">
-        Run ScriptureWorks instantly in your browser (caches all 25 packs for offline study) or install
-        the native Rust desktop application for <strong>Windows</strong> or <strong>macOS</strong> with
-        multi-window pop-outs, native menu shortcuts, and <strong>Ed25519-signed automatic live updates</strong>
-        (choose <em>Update</em> or <em>Ignore</em> whenever new features ship — no manual reinstalls).
-      </p>
+      <h1 id="dl-h1">Download ScriptureWorks</h1>
+      <p class="lead">Study offline with the free desktop app, or start in your browser.</p>
 
-      <div class="card-grid">
-        <article class="w98-groupbox white">
-          <h3>⚡ Instant Web App (Offline PWA)</h3>
-          <p>Works on Windows, macOS, Linux, iPad &amp; Chromebook. Opens in under a second and caches all 25 scholarly packs locally in your browser’s OPFS storage.</p>
-          <div class="btn-row">
-            <a class="w98-btn primary sm" href="/app/">Launch Web App ✦</a>
-          </div>
-        </article>
-
+      <div class="installer-list">
         <article class="w98-groupbox white" id="windows">
-          <h3>🪟 Windows Desktop App (<code>.exe</code> &amp; <code>.msi</code>)</h3>
-          <p>Native Tauri v2 + Rust engine for Windows 10 &amp; 11 (64-bit) using built-in WebView2, bundled <code>.spack</code> packs, local Markdown notes vault, and synced pop-out windows.</p>
-          <div class="btn-row">
-            <a class="w98-btn primary sm" href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">Download Windows Installer (.exe / .msi)</a>
+          <div>
+            <h2>Windows <span class="pick" hidden>✓ Recommended</span></h2>
+            <p>Windows 10 or 11 · 64-bit (x64)</p>
           </div>
-          <p style="font-size:12px;color:#4a4a4a;margin-top:8px;">Available on <a href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>. If Windows SmartScreen prompts on the unsigned open-source installer, click <strong>More info → Run anyway</strong>.</p>
+          <div class="btn-row">
+            ${installerLink('exe', 'Download .exe')}
+            ${installerLink('msi', 'MSI', false)}
+          </div>
         </article>
-
         <article class="w98-groupbox white" id="app-store">
-          <h3> macOS Desktop App (Signed DMG &amp; App Store)</h3>
-          <p>Native Tauri v2 + Rust engine with bundled <code>.spack</code> packs, native menus, and detached synced windows for Manuscripts, Syntax, and Biblical Atlas. Requires macOS 12.0+.</p>
-          <div class="btn-row">
-            <a class="w98-btn primary sm" href="${DMG_RELEASE_URL}" target="_blank" rel="noopener noreferrer">Download macOS DMG</a>
+          <div>
+            <h2>macOS <span class="pick" hidden>✓ Recommended</span></h2>
+            <p>macOS 12 or later · Apple silicon (M-series)</p>
           </div>
-          <p style="font-size:12px;color:#4a4a4a;margin-top:8px;">Mac App Store release is currently in Apple review — grab the Developer-ID-signed macOS DMG right now or follow <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.</p>
+          <div class="btn-row">${installerLink('dmg', 'Download .dmg')}</div>
         </article>
-
-        <article class="w98-groupbox white">
-          <h3>⌘ Build from Source (MIT License)</h3>
-          <p>Inspect every line of Rust &amp; SolidJS code, audit privacy yourself, or contribute scholarly tools on GitHub.</p>
-          <div class="btn-row">
-            <a class="w98-btn sm" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">github.com/ryderwishart/scriptureworks</a>
+        <article class="w98-groupbox white" id="browser">
+          <div>
+            <h2>Web app <span class="pick" hidden>✓ Recommended</span></h2>
+            <p>Intel Macs, Linux, Chromebooks, tablets and phones</p>
           </div>
+          <div class="btn-row"><a class="w98-btn" href="/app/">Open web app</a></div>
         </article>
       </div>
+      <p>On a Mac? Check <strong>Apple menu → About This Mac</strong> for your chip.
+        On Windows, choose the .exe for personal use or the MSI for managed installations.</p>
+      <p>ScriptureWorks is open source under the MIT license. <a href="${GITHUB_URL}">View source code</a></p>
 
       <h2 id="review" style="margin-top:20px;">Love ScriptureWorks? Leave a Review or Star! <span class="sparkle" aria-hidden="true">✦</span></h2>
       <p>

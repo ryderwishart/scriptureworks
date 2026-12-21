@@ -42,6 +42,11 @@ jobs:
             apps/web/package-lock.json
             apps/desktop/package-lock.json
 
+      - name: Set native and UI versions from the release tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: node scripts/prepare-desktop-release.mjs
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -68,16 +73,18 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
-          $tag = if ($env:INPUT_TAG) { $env:INPUT_TAG } elseif ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { '' }
-          if ($tag) {
-            $env:SW_UI_VERSION = $tag.TrimStart('v')
-          }
           if ($env:TAURI_SIGNING_PRIVATE_KEY) {
             npx tauri build --bundles nsis,msi
           } else {
             npx tauri build --bundles nsis,msi --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          }
+
+      - name: Verify Windows installer versions
+        shell: pwsh
+        run: |
+          foreach ($pattern in @("nsis/ScriptureWorks_${env:SW_UI_VERSION}_x64-setup.exe", "msi/ScriptureWorks_${env:SW_UI_VERSION}_x64_*.msi")) {
+            if (!(Test-Path "target/release/bundle/$pattern")) { throw "Missing expected installer $pattern" }
           }
 
       - name: Upload Windows build artifacts
@@ -134,6 +141,11 @@ jobs:
             apps/web/package-lock.json
             apps/desktop/package-lock.json
 
+      - name: Set native and UI versions from the release tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: node scripts/prepare-desktop-release.mjs
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -174,7 +186,11 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
           security default-keychain -d user -s "$KEYCHAIN_PATH"
-          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q 'Developer ID Application:'; then
+            echo "::error::No valid Developer ID Application identity in APPLE_CERTIFICATE. Check the certificate, private key and trust chain."
+            security delete-keychain "$KEYCHAIN_PATH"
+            exit 1
+          fi
 
           IDENTITY="${APPLE_SIGNING_IDENTITY_INPUT:-Developer ID Application: Ryder Wishart (GW63HDZ4G9)}"
           {
@@ -188,15 +204,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
-          TAG="${INPUT_TAG:-}"
-          if [ -z "$TAG" ] && [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
-            TAG="$GITHUB_REF_NAME"
-          fi
-          if [ -n "$TAG" ]; then
-            export SW_UI_VERSION="${TAG#v}"
-          fi
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
             npx tauri build --bundles app
           else
@@ -212,8 +220,9 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          VERSION="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("apps/desktop/src-tauri/tauri.conf.json","utf8")).version)')"
+          VERSION="$SW_UI_VERSION"
           APP_PATH="target/release/bundle/macos/ScriptureWorks.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")" = "$VERSION"
           DMG_PATH="target/release/bundle/dmg/ScriptureWorks_${VERSION}_aarch64.dmg"
 
           NOTARY_ARGS=()

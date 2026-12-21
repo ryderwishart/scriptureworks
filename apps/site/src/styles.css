@@ -1034,3 +1034,46 @@ pre code {
     transform: none !important;
   }
 }
+
+.installer-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.installer-list article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px;
+  scroll-margin-top: 60px;
+}
+
+.installer-list article.recommended {
+  background: #f7ffdb;
+  outline: 2px solid #000080;
+}
+
+.installer-list article :is(h2, p, .btn-row) {
+  margin: 0;
+}
+
+.installer-list article h2 {
+  font-size: 20px;
+  margin-bottom: 4px;
+}
+
+.installer-list .pick {
+  background: var(--pop-lime);
+  color: #111;
+  padding: 3px 7px;
+  font: bold 12px var(--font-ui);
+  vertical-align: middle;
+  display: inline-block;
+}
+
+.installer-list .pick[hidden] {
+  display: none;
+}
