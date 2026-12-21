@@ -126,7 +126,26 @@ if (document.querySelector('[data-format]')) {
     }
     list.closest('.table-wrap').hidden = false;
   }
-  if (list) showHistory(JSON.parse(list.dataset.history));
+  if (list) {
+    showHistory(JSON.parse(list.dataset.history));
+    // Read the current update channel independently of the installer archive.
+    list.closest('details').addEventListener('toggle', async () => {
+      try {
+        const response = await fetch('/updates/manifest.json', { cache: 'no-store' });
+        if (!response.ok) return;
+        const { ui, native } = await response.json();
+        const versions = [];
+        if (ui?.version) versions.push(`Interface v${ui.version}`);
+        if (native?.version) versions.push(`Desktop app v${native.version} on supported platforms`);
+        if (!versions.length) return;
+        const status = document.getElementById('in-app-versions');
+        status.textContent = 'Current in-app updates · ' + versions.join(' · ');
+        status.hidden = false;
+      } catch {
+        // An unavailable manifest shouldn't prevent downloading a desktop release.
+      }
+    }, { once: true });
+  }
 
   fetch('/api/installers')
     .then(response => response.ok ? response.json() : {})

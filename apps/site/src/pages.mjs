@@ -956,6 +956,9 @@ ${SHARE_SECTION_HTML}
       <details class="w98-faq download-archive">
         <summary>All downloads &amp; previous versions</summary>
         <div class="faq-answer">
+          <p>These are full desktop installers. The interface and study data can update separately inside ScriptureWorks.
+            Installing an older release may keep a newer interface.</p>
+          <p id="in-app-versions" hidden></p>
           <div class="table-wrap" hidden>
             <table aria-label="Desktop installers by release">
               <thead><tr><th>Release</th><th>Windows x64</th><th>Mac (Apple silicon)</th></tr></thead>
