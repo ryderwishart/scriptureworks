@@ -70,6 +70,7 @@ import {
   getUpdateState,
   startLiveUpdateMonitor,
   subscribeUpdateState,
+  updateLabel,
 } from './worker/updaterClient';
 import {
   fetchFreeTranslationParallelVerses,
@@ -1390,9 +1391,7 @@ export function App() {
                 >
                   <span class="update-ready-dot" aria-hidden="true" />
                   <span>
-                    {updateState()?.targetVersion
-                      ? `Update ${updateState()!.targetVersion}`
-                      : 'Update ready'}
+                    {updateLabel(updateState()!)} {updateState()?.targetVersion || 'update ready'}
                   </span>
                 </button>
                 <button
@@ -1415,7 +1414,7 @@ export function App() {
                   class="update-pill-close"
                   aria-label="Ignore this update"
                   title="Ignore this version until a newer release"
-                  onClick={() => void dismissUpdateBanner(updateState()?.targetVersion).then(setUpdateState)}
+                  onClick={() => void dismissUpdateBanner(updateState()!).then(setUpdateState)}
                 >
                   <X size={11} />
                 </button>
@@ -2293,13 +2292,14 @@ export function App() {
                     when={u().status === 'ready'}
                     fallback={
                       <>
-                        v{u().currentUiVersion}
-                        {u().usingOtaUi ? ' · OTA' : ''}
+                        {isTauriDesktop()
+                          ? `App v${u().currentNativeVersion} · UI v${u().currentUiVersion}`
+                          : `Web v${u().currentUiVersion}`}
                       </>
                     }
                   >
                     <span class="update-ready-dot" aria-hidden="true" />
-                    Update ready · Restart
+                    {updateLabel(u())} update ready
                   </Show>
                 </button>
               )}
@@ -2324,19 +2324,24 @@ export function App() {
             <aside class="review-nudge-card" role="status" aria-label="Software update ready">
               <div class="review-nudge-head">
                 <span class="review-nudge-title">
-                  <Sparkles size={13} /> Update Ready ({u().targetVersion ?? 'New version'})
+                  <Sparkles size={13} /> {updateLabel(u())} update ready {u().targetVersion}
                 </span>
                 <button
                   type="button"
                   class="btn btn-xs btn-ghost"
                   aria-label="Ignore this update"
-                  onClick={() => void dismissUpdateBanner(u().targetVersion).then(setUpdateState)}
+                  onClick={() => void dismissUpdateBanner(u()).then(setUpdateState)}
                 >
                   <X size={12} />
                 </button>
               </div>
               <p class="review-nudge-copy">
-                {u().notes || 'A new version of ScriptureWorks is downloaded and ready to apply.'}
+                {u().kind === 'native'
+                  ? 'Restart to install the new desktop app.'
+                  : isTauriDesktop()
+                    ? 'Restart to apply this update. Your desktop app version stays the same.'
+                    : 'Reload this page to use the new web app.'}
+                <Show when={u().notes}> {u().notes}</Show>
               </p>
               <div class="review-nudge-actions">
                 <button
@@ -2361,7 +2366,7 @@ export function App() {
                 <button
                   type="button"
                   class="btn btn-xs"
-                  onClick={() => void dismissUpdateBanner(u().targetVersion).then(setUpdateState)}
+                  onClick={() => void dismissUpdateBanner(u()).then(setUpdateState)}
                 >
                   Ignore
                 </button>

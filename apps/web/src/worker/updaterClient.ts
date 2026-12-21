@@ -51,10 +51,28 @@ export function setIgnoredUpdateVersion(version: string | null): void {
   } catch {}
 }
 
+export function updateLabel(state: UpdateStatus): string {
+  switch (state.kind) {
+    case 'native': return 'Desktop app';
+    case 'ota-ui': return 'Interface';
+    case 'ota-packs': return 'Study data';
+    case 'ota-bundle': return 'Interface and study data';
+    case 'web': return 'Web app';
+    default: return 'Software';
+  }
+}
+
+// A desktop installer and an interface update can share a version number.
+function ignoreKey(state: UpdateStatus): string | null {
+  const version = state.targetVersion?.trim();
+  if (!version) return null;
+  return state.kind === 'native' ? `desktop:${version}` : version;
+}
+
 export function isUpdateIgnored(st: UpdateStatus | null): boolean {
   if (!st || st.status !== 'ready') return false;
   if (st.dismissed) return true;
-  const target = st.targetVersion?.trim();
+  const target = ignoreKey(st);
   const ignored = getIgnoredUpdateVersion();
   return Boolean(target && ignored && target === ignored);
 }
@@ -229,10 +247,8 @@ export async function applyUpdateAndRestart(): Promise<void> {
   window.location.reload();
 }
 
-export async function dismissUpdateBanner(targetVersion?: string | null): Promise<UpdateStatus> {
-  if (targetVersion) {
-    setIgnoredUpdateVersion(targetVersion);
-  }
+export async function dismissUpdateBanner(state: UpdateStatus): Promise<UpdateStatus> {
+  setIgnoredUpdateVersion(ignoreKey(state));
   if (isTauriDesktop()) {
     const st = await tauriInvoke<UpdateStatus>('update_dismiss');
     return { ...st, dismissed: true };

@@ -182,22 +182,40 @@ jobs:
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          echo "SIGNING_KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -f pkcs12 -k "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
           security default-keychain -d user -s "$KEYCHAIN_PATH"
-          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q 'Developer ID Application:'; then
-            echo "::error::No valid Developer ID Application identity in APPLE_CERTIFICATE. Check the certificate, private key and trust chain."
-            security delete-keychain "$KEYCHAIN_PATH"
+
+          IDENTITY="${APPLE_SIGNING_IDENTITY_INPUT:-Developer ID Application: Ryder Wishart (GW63HDZ4G9)}"
+          if ! security find-certificate -c 'Developer ID Application:' "$KEYCHAIN_PATH" >/dev/null 2>&1; then
+            echo "::error::APPLE_CERTIFICATE must contain a Developer ID Application certificate, not just private keys or an Installer certificate."
+            exit 1
+          fi
+          if ! security find-identity -p codesigning "$KEYCHAIN_PATH" | grep -F 'Developer ID Application:' >/dev/null; then
+            echo "::error::The Developer ID Application certificate has no matching signing key. Export the certificate and its private key together as a .p12."
             exit 1
           fi
 
-          IDENTITY="${APPLE_SIGNING_IDENTITY_INPUT:-Developer ID Application: Ryder Wishart (GW63HDZ4G9)}"
-          {
-            echo "APPLE_SIGNING_IDENTITY=$IDENTITY"
-            echo "SIGNING_KEYCHAIN_PATH=$KEYCHAIN_PATH"
-          } >> "$GITHUB_ENV"
-          rm -f "$CERT_PATH"
+          # A .p12 can omit the Apple intermediate. Add it only to the temporary
+          # keychain, without changing trust settings or bypassing validation.
+          if ! security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -F 'Developer ID Application:' >/dev/null; then
+            CA="$RUNNER_TEMP/DeveloperIDG2CA.cer"
+            curl -fsSL --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$CA"
+            echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $CA" | shasum -a 256 -c -
+            if ! security find-certificate -a -Z "$KEYCHAIN_PATH" | grep -i 'f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a' >/dev/null; then
+              security import "$CA" -k "$KEYCHAIN_PATH"
+            fi
+          fi
+          VALID=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")
+          if ! printf '%s\n' "$VALID" | grep -F 'Developer ID Application:' | grep -F -- "$IDENTITY" >/dev/null; then
+            echo "::error::No valid Developer ID Application identity matches APPLE_SIGNING_IDENTITY. Check its name, expiry and certificate chain."
+            security find-certificate -c 'Developer ID Application:' -p "$KEYCHAIN_PATH" | openssl x509 -noout -issuer -dates
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
       - name: Build macOS app bundle (.app + updater .app.tar.gz)
         working-directory: apps/desktop

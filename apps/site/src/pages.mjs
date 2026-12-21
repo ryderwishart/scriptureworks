@@ -944,8 +944,14 @@ ${SHARE_SECTION_HTML}
           <div class="btn-row"><a class="w98-btn" href="/app/">Open web app</a></div>
         </article>
       </div>
+      <p id="legacy-installers"${Object.values(installers).some(asset => !asset.url.includes('_' + asset.tag.slice(1) + '_')) ? '' : ' hidden'}>
+        Earlier downloads show the release number here, but the installer and desktop app may still say 0.1.3.</p>
       <p>On a Mac? Check <strong>Apple menu → About This Mac</strong> for your chip.
         On Windows, choose the .exe for personal use or the MSI for managed installations.</p>
+      <h2>Do I need to download again?</h2>
+      <p>For interface and study data updates, choose <strong>Update &amp; Restart</strong> in ScriptureWorks.
+        To check your installed desktop app and interface versions, click the version number in the status bar.
+        The interface can be newer than the desktop app.</p>
       <p>ScriptureWorks is open source under the MIT license. <a href="${GITHUB_URL}">View source code</a></p>
 
       <h2 id="review" style="margin-top:20px;">Love ScriptureWorks? Leave a Review or Star! <span class="sparkle" aria-hidden="true">✦</span></h2>

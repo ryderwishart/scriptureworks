@@ -107,12 +107,17 @@ if (document.querySelector('.installer-list')) {
   fetch('/api/installers')
     .then(response => response.ok ? response.json() : {})
     .then(installers => {
-      for (const link of document.querySelectorAll('[data-format]')) {
+      const links = document.querySelectorAll('[data-format]');
+      for (const link of links) {
         const asset = installers[link.dataset.format];
         if (!asset) continue;
         link.href = asset.url;
         link.textContent = link.dataset.label + ' · ' + asset.tag;
       }
+      document.getElementById('legacy-installers').hidden = !Array.from(links).some(link => {
+        const match = link.pathname.match(/\/download\/v([\d.]+)\/ScriptureWorks_([\d.]+)_/);
+        return match && match[1] !== match[2];
+      });
     })
     .catch(() => {}); // The static page already contains the last known links.
 

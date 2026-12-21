@@ -18,6 +18,7 @@ import {
   formatBytes,
   rollbackOtaToBundled,
   setManifestUrlOverride,
+  updateLabel,
 } from '../worker/updaterClient';
 import type { UpdateStatus } from '../types';
 
@@ -42,16 +43,6 @@ export function UpdatesModal(props: UpdatesModalProps) {
   });
 
   const st = () => props.state;
-
-  const kindLabel = () => {
-    const k = st()?.kind;
-    if (k === 'native') return 'Signed Native App Update';
-    if (k === 'ota-ui') return 'Over-the-Air UI Update';
-    if (k === 'ota-packs') return 'Over-the-Air Pack Update';
-    if (k === 'ota-bundle') return 'Over-the-Air UI + Pack Update';
-    if (k === 'web') return 'Web App Update';
-    return 'Live Update';
-  };
 
   const lastCheckedDisplay = () => {
     const ts = st()?.lastCheckedAt;
@@ -116,8 +107,10 @@ export function UpdatesModal(props: UpdatesModalProps) {
   return (
     <ModalDialog
       open={props.open}
-      title="Live Updates &amp; Over-the-Air Engine"
-      subtitle="UI and scholarly .spack updates download silently in the background with Ed25519 signature verification — no app re-signing required."
+      title="Versions and updates"
+      subtitle={isTauriDesktop()
+        ? 'The desktop app is what you installed. Its interface (UI) and study data can update separately, so the version numbers may differ.'
+        : 'Reload the web app to apply a new version. No desktop installation is needed.'}
       onClose={props.onClose}
     >
       <Show when={st()}>
@@ -140,7 +133,7 @@ export function UpdatesModal(props: UpdatesModalProps) {
                   <Show when={s().status === 'ready'}>
                     <Sparkles size={16} class="update-ic-ready" />
                     <span>
-                      Update ready: <strong>{s().targetVersion ?? 'New version'}</strong>
+                      Update ready · <strong>{s().targetVersion ?? 'New version'}</strong>
                     </span>
                   </Show>
                   <Show when={s().status === 'downloading'}>
@@ -159,7 +152,7 @@ export function UpdatesModal(props: UpdatesModalProps) {
                     <CheckCircle2 size={16} class="update-ic-ok" />
                     <span>
                       {s().status === 'up_to_date'
-                        ? 'ScriptureWorks is up to date'
+                        ? isTauriDesktop() ? 'No updates available in the app' : 'Web app is up to date'
                         : 'Automatic live updates active'}
                     </span>
                   </Show>
@@ -170,7 +163,7 @@ export function UpdatesModal(props: UpdatesModalProps) {
                 </div>
                 <Show when={s().kind}>
                   <Badge variant={s().requiresAppReplacement ? 'outline' : 'accent'}>
-                    {kindLabel()}
+                    {updateLabel(s())}
                   </Badge>
                 </Show>
               </div>
@@ -185,6 +178,14 @@ export function UpdatesModal(props: UpdatesModalProps) {
                       ? `${formatBytes(s().downloadedBytes)} / ${formatBytes(s().totalBytes)} (${s().progressPct}%)`
                       : `${formatBytes(s().downloadedBytes)} downloaded…`}
                   </div>
+                </div>
+              </Show>
+
+              <Show when={isTauriDesktop() && s().status === 'ready'}>
+                <div class="pane-meta">
+                  {s().requiresAppReplacement
+                    ? 'Restart to replace the installed desktop app.'
+                    : `Restart to apply this update. The desktop app stays at v${s().currentNativeVersion}.`}
                 </div>
               </Show>
 
@@ -238,7 +239,7 @@ export function UpdatesModal(props: UpdatesModalProps) {
                     class="btn btn-sm"
                     disabled={busy()}
                     onClick={() => {
-                      void dismissUpdateBanner(s().targetVersion).then((next) => {
+                      void dismissUpdateBanner(s()).then((next) => {
                         props.onStateChange(next);
                         props.onClose();
                       });
@@ -257,28 +258,22 @@ export function UpdatesModal(props: UpdatesModalProps) {
             </div>
 
             {/* VERSION & LAYER OVERVIEW */}
-            <div class="stat-grid">
-              <StatTile
-                label="Native Engine"
-                value={`v${s().currentNativeVersion}`}
-              />
-              <StatTile
-                label={s().usingOtaUi ? 'UI Bundle (OTA)' : 'UI Bundle (Bundled)'}
-                value={`v${s().currentUiVersion}`}
-              />
-              <StatTile
-                label="OTA Pack Overlays"
-                value={s().otaPackCount}
-              />
-            </div>
-
-            <div class="update-trust-row">
-              <ShieldCheck size={14} />
-              <span>
-                Every over-the-air manifest is cryptographically verified with Ed25519 + per-file SHA-256 hashes,
-                with automatic crash-safe rollback to the signed bundle.
-              </span>
-            </div>
+            <Show when={isTauriDesktop()} fallback={
+              <StatTile label="Web app" value={`v${s().currentUiVersion}`} />
+            }>
+              <div class="stat-grid">
+                <StatTile label="Desktop app" value={`v${s().currentNativeVersion}`} />
+                <StatTile
+                  label={s().usingOtaUi ? 'Interface (updated)' : 'Interface (included)'}
+                  value={`v${s().currentUiVersion}`}
+                />
+                <StatTile label="Updated study packs" value={s().otaPackCount} />
+              </div>
+              <div class="update-trust-row">
+                <ShieldCheck size={14} />
+                <span>ScriptureWorks verifies signed updates before applying them.</span>
+              </div>
+            </Show>
 
             {/* ADVANCED CHANNEL / ROLLBACK CONTROLS */}
             <Show when={isTauriDesktop()}>
