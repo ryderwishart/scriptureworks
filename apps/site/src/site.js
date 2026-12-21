@@ -103,7 +103,7 @@
 })();
 
 // Keep every format available even when the browser hides processor details.
-if (document.querySelector('.installer-list')) {
+if (document.querySelector('[data-format]')) {
   const list = document.getElementById('release-list');
   function showHistory(releases) {
     if (!releases?.length) return;
@@ -126,26 +126,29 @@ if (document.querySelector('.installer-list')) {
     }
     list.closest('.table-wrap').hidden = false;
   }
-  showHistory(JSON.parse(list.dataset.history));
+  if (list) showHistory(JSON.parse(list.dataset.history));
 
   fetch('/api/installers')
     .then(response => response.ok ? response.json() : {})
     .then(installers => {
-      showHistory(installers.history);
+      if (list) showHistory(installers.history);
       const links = document.querySelectorAll('[data-format]');
       for (const link of links) {
         const asset = installers[link.dataset.format];
         if (!asset) continue;
         link.href = asset.url;
-        link.textContent = link.dataset.label + ' · ' + asset.tag;
+        if (link.dataset.label) link.textContent = link.dataset.label + ' · ' + asset.tag;
       }
+      if (!list) return;
       document.getElementById('legacy-installers').hidden = !Array.from(links).some(link => {
         const match = link.pathname.match(/\/download\/v([\d.]+)\/ScriptureWorks_([\d.]+)_/);
         return match && match[1] !== match[2];
       });
     })
     .catch(() => {}); // The static page already contains the last known links.
+}
 
+if (document.querySelector('.installer-list')) {
   async function recommend() {
     const { userAgent, userAgentData, maxTouchPoints } = navigator;
     const platform = userAgentData?.platform || navigator.platform || userAgent;
@@ -154,17 +157,17 @@ if (document.querySelector('.installer-list')) {
     if (!/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent) && !userAgentData?.mobile) {
       if (/^Win/i.test(platform) && !/Win32; x86|Windows NT [^;]+; x86/i.test(userAgent)) {
         target = 'windows';
+        label = '✓ Recommended for your PC';
       } else if (/^Mac/i.test(platform) && maxTouchPoints < 2) {
         // MacIntel is also reported by Apple silicon browsers.
         const hints = await userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => null);
-        target = hints?.architecture === 'x86' ? 'browser' : 'app-store';
-        if (!hints?.architecture) label = '✓ Mac detected · Check your chip';
+        if (hints?.architecture === 'x86') {
+          label = '✓ Recommended for your Intel Mac';
+        } else {
+          target = 'app-store';
+          label = hints?.architecture === 'arm' ? '✓ Recommended for your Mac' : '✓ Mac detected';
+        }
       }
-    }
-    const platformChoice = new URLSearchParams(location.search).get('platform');
-    if (platformChoice === 'windows' || platformChoice === 'macos') {
-      target = platformChoice === 'windows' ? 'windows' : 'app-store';
-      label = '✓ Selected';
     }
     const row = document.getElementById(target);
     if (target !== 'browser' && !location.hash) row.parentElement.prepend(row);

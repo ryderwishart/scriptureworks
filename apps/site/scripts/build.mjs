@@ -48,7 +48,8 @@ function escapeHtml(str) {
     .replaceAll('"', '&quot;');
 }
 
-function renderLayout(page, allPages) {
+function renderLayout(page, allPages, installers) {
+  const fallback = page.slug === 'download' ? GITHUB_URL + '/releases' : '/download/';
   const canonical = page.slug ? `${SITE_URL}/${page.slug}/` : `${SITE_URL}/`;
   const navItems = [
     { key: 'home', href: '/', label: '<u>H</u>ome' },
@@ -123,11 +124,11 @@ function renderLayout(page, allPages) {
         <span class="desk-icon-box" aria-hidden="true">✍</span>
         <span>SermonPrep.doc</span>
       </a>
-      <a class="desk-icon" href="/download/?platform=windows">
+      <a class="desk-icon" data-format="exe" title="Download the Windows installer" href="${installers.exe?.url ?? fallback}">
         <span class="desk-icon-box" aria-hidden="true">🪟<span class="desk-icon-badge">WIN</span></span>
         <span>Setup_Win.exe</span>
       </a>
-      <a class="desk-icon" href="/download/?platform=macos">
+      <a class="desk-icon" data-format="dmg" title="Download for Mac with Apple silicon" href="${installers.dmg?.url ?? fallback}">
         <span class="desk-icon-box" aria-hidden="true">💿<span class="desk-icon-badge">MAC</span></span>
         <span>Install_Mac.dmg</span>
       </a>
@@ -348,7 +349,7 @@ async function main() {
   });
   const pages = buildPages(installers);
   for (const page of pages) {
-    const html = renderLayout(page, pages);
+    const html = renderLayout(page, pages, installers);
     const dest = path.join(outDir, page.file);
     ensureDir(path.dirname(dest));
     fs.writeFileSync(dest, html, 'utf8');
@@ -367,7 +368,8 @@ async function main() {
       jsonLd: [],
       body: `<section class="w98-window"><div class="w98-titlebar"><div class="w98-title-left"><span>⚠️</span><span class="w98-title-text">404 — File Not Found</span></div></div><div class="w98-body"><div class="w98-paper"><h1>This page wasn’t found on C:\\ScriptureWorks</h1><p>Try heading back to the homepage or launching the live exegesis workbench.</p><div class="btn-row"><a class="w98-btn primary" href="/app/">⚡ Launch Web App</a><a class="w98-btn" href="/">🏠 Home</a></div></div></div></section>`,
     },
-    pages
+    pages,
+    installers
   );
   fs.writeFileSync(path.join(outDir, '404.html'), notFoundHtml, 'utf8');
 
