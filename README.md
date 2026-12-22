@@ -86,7 +86,9 @@ node scripts/download-packs.mjs
 cd apps/desktop && npm ci && npm run build:windows
 ```
 
-GitHub Actions (`.github/workflows/release-desktop.yml`) builds both **Windows (`.exe` NSIS & `.msi` WiX)** and **macOS (`.dmg` & `.app`)** installers automatically on `v*` tags or manually via `workflow_dispatch` (with optional `release_tag` upload to an existing GitHub Release).
+After a successful deployment from `main`, GitHub Actions checks the entire push for changes to native code, desktop configuration or packaging. If needed, the same run builds **Windows** (NSIS EXE and WiX MSI) and **macOS** (app and DMG) from the deployed commit, using the UI version for the release tag. Changes limited to the website or UI skip the installer build. If the previous commit is unavailable, CI builds both platforms as a precaution.
+
+The desktop workflow also supports `vMAJOR.MINOR.PATCH` tags and manual runs. For a manual rebuild of an existing release, select its original tag as the source. Run `bash scripts/test-desktop-changes.sh` to test the change detection locally.
 
 ## Live Updates & Over-the-Air (OTA) Publishing
 ScriptureWorks Desktop supports 3-tier background updates hosted at `https://scriptureworks.app/updates/`:
